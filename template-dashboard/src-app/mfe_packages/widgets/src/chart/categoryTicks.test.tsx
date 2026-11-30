@@ -26,6 +26,8 @@ const WORDS = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 
 const LONG = WORDS.map((word) => `${word}-service-integration-test-suite`);
 // 12 names of 10 characters that differ from their first character.
 const SHORT = WORDS.map((word) => `${word}-team-name`.slice(0, 10));
+// 10 names of 80 characters that differ only in their last 2 characters.
+const SHARED = Array.from({ length: 10 }, (_, index) => `${'Example shared prefix for a very long category name'.padEnd(72, '.')} item ${String(index + 1).padStart(2, '0')}`);
 
 const dataOf = (names: string[]): CartesianData => ({ series: [{ name: 'Runs', points: names.map((x, index) => ({ x, y: index + 1 })) }] });
 const ticksOf = (container: HTMLElement, axis: 'x' | 'y') => [...container.querySelectorAll(`.recharts-${axis}Axis-tick-labels .recharts-cartesian-axis-tick-value`)].map((tick) => tick.textContent ?? '');
@@ -105,6 +107,28 @@ describe('cartesian_chart long category names', () => {
       expect(namesTickedBy(tick, LONG), `should stand for one name: ${tick}`).toHaveLength(1);
     }
     expect(namesOf('Runs')).toEqual(LONG);
+  });
+
+  it.each<[string, CartesianRender['x_axis'], number]>([
+    ['-90', { tick_angle: -90 }, 1],
+    ['-45', { tick_angle: -45 }, Math.SQRT1_2],
+    ['auto', { tick_labels: 'every', tick_angle: 'auto' }, Math.SQRT1_2],
+  ])('draws the bars of names with a long common beginning on ticks turned %s, the names cut to a third of the chart height', (_angle, x_axis, sine) => {
+    const { container } = render(<CartesianChart payload={{ render: { x_axis, series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(SHARED) }} label="Runs" />);
+    expect(container.querySelectorAll('.recharts-bar-rectangle')).toHaveLength(SHARED.length);
+    const ticks = ticksOf(container, 'x');
+    expect(ticks.length).toBeGreaterThan(0);
+    for (const tick of ticks) expect(tick.length * TICK_CHAR_WIDTH * sine + 16, `should fit a third of the height: ${tick}`).toBeLessThanOrEqual(320 / 3);
+    expect(namesOf('Runs')).toEqual(SHARED);
+  });
+
+  it('cuts names with a long common beginning to the category column of a horizontal chart, a third of the chart wide', () => {
+    const { container } = render(<CartesianChart payload={{ render: { orientation: 'horizontal', series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(SHARED) }} label="Runs" />);
+    expect(container.querySelectorAll('.recharts-bar-rectangle')).toHaveLength(SHARED.length);
+    const ticks = ticksOf(container, 'y');
+    expect(ticks).toHaveLength(SHARED.length);
+    for (const tick of ticks) expect(tick.length * TICK_CHAR_WIDTH, `should fit the column: ${tick}`).toBeLessThanOrEqual(640 / 3);
+    expect(namesOf('Runs')).toEqual(SHARED);
   });
 
   it.each<[string, CartesianData]>([

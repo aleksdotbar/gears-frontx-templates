@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { ActivityFeed } from './cards/ActivityFeed';
 import { MetricCard } from './cards/MetricCard';
@@ -60,5 +60,30 @@ describe('the empty state', () => {
     unmount();
     render(<>{draw(payload as never)}</>);
     expect(screen.getByText('No data to show'), `should show the default text without empty_text: ${widget}`).toBeTruthy();
+  });
+
+  describe('with the kit stylesheet', () => {
+    // jsdom loads no stylesheet and lays out nothing, and vitest gives every CSS import as an empty string. The test reads
+    // the kit's Empty styles from disk, puts them in the document, and reads the width that the cascade gives the empty box.
+    // A file URL from a variable: Vite rewrites `new URL(path, import.meta.url)` written in place into a URL of its server.
+    const here = import.meta.url;
+    const chunks = new URL('../../../../node_modules/@gears-frontx/ui-kit/dist/chunks/', here);
+    let kitEmptyCss: string[] = [];
+    beforeAll(async () => {
+      const fs = (await import(/* @vite-ignore */ 'node:fs' as string)) as { readdirSync(path: URL): string[]; readFileSync(path: URL, encoding: 'utf8'): string };
+      kitEmptyCss = fs.readdirSync(chunks).filter((name) => /^empty\..*\.css$/.test(name)).map((name) => fs.readFileSync(new URL(name, chunks), 'utf8'));
+    });
+    beforeEach(() => {
+      expect(kitEmptyCss, 'should find the kit Empty stylesheet').toHaveLength(1);
+      for (const css of kitEmptyCss) document.head.append(Object.assign(document.createElement('style'), { textContent: css }));
+    });
+    afterEach(() => document.head.replaceChildren());
+
+    it.each(EMPTY)('of $widget is as wide as its cell', ({ widget, draw, payload }) => {
+      const { container } = render(<>{draw(payload as never)}</>);
+      const box = getComputedStyle(container.firstElementChild!);
+      expect(box.width, `should take the width of the cell: ${widget}`).toBe('100%');
+      expect(box.maxWidth, `should have no width cap: ${widget}`).toBe('none');
+    });
   });
 });
