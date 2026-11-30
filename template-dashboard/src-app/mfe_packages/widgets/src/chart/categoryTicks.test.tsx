@@ -83,13 +83,28 @@ describe('cartesian_chart long category names', () => {
     ['names of 10 characters with tick_labels every, where they do not fit their bands', { x_axis: { tick_labels: 'every' } }, SHORT],
     ['dates, where they do not fit their bands', {}, Array.from({ length: 30 }, (_, day) => `2026-10-${String(day + 1).padStart(2, '0')}`)],
     ['names that fit the column of a horizontal chart', { orientation: 'horizontal' }, ['alpha-service-test-suite', 'bravo-service-test-suite']],
-    ['long names on turned ticks', { x_axis: { tick_angle: -90 } }, LONG],
   ])('writes %s whole', (_case, chart, names) => {
     const axis = chart.orientation === 'horizontal' ? 'y' : 'x';
     const { container } = render(<CartesianChart payload={{ render: { ...chart, series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(names) }} />);
     const ticks = ticksOf(container, axis);
     expect(ticks.length).toBeGreaterThan(0);
     for (const tick of ticks) expect(names, `should be a whole name: ${tick}`).toContain(tick);
+  });
+
+  it.each<[string, CartesianRender['x_axis'], number]>([
+    ['-90', { tick_angle: -90 }, 1],
+    ['-45', { tick_angle: -45 }, Math.SQRT1_2],
+    ['auto', { tick_labels: 'every', tick_angle: 'auto' }, Math.SQRT1_2],
+  ])('cuts long names on ticks turned %s, so the x axis takes a third of the chart height at most', (_angle, x_axis, sine) => {
+    const { container } = render(<CartesianChart payload={{ render: { x_axis, series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(LONG) }} label="Runs" />);
+    const ticks = ticksOf(container, 'x');
+    expect(ticks.length).toBeGreaterThan(0);
+    for (const tick of ticks) {
+      expect(tick.endsWith('…'), `should be cut: ${tick}`).toBe(true);
+      expect(tick.length * TICK_CHAR_WIDTH * sine + 16, `should fit a third of the height: ${tick}`).toBeLessThanOrEqual(320 / 3);
+      expect(namesTickedBy(tick, LONG), `should stand for one name: ${tick}`).toHaveLength(1);
+    }
+    expect(namesOf('Runs')).toEqual(LONG);
   });
 
   it.each<[string, CartesianData]>([
@@ -111,7 +126,7 @@ describe('cartesian_chart tick_angle auto', () => {
 
   it.each<[string, string[], string]>([
     ['level, when every whole name fits its band', ['alpha-service-test-suite', 'bravo-service-test-suite', 'charlie-service-test-suite'], '0'],
-    ['at -45, when a name does not fit its band level', LONG, '-45'],
+    ['at -45, when a name does not fit its band level', WORDS.map((word) => `${word}-service-test`.slice(0, 16)), '-45'],
     ['at -90, when a band is narrower than a label turned 45° needs', MANY, '-90'],
   ])('labels each bar with its whole name %s', (_case, names, angle) => {
     const { container } = render(<CartesianChart payload={{ render: { x_axis: every, series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(names) }} />);
@@ -130,6 +145,14 @@ describe('cartesian_chart tick_angle auto', () => {
     expect(ticksOf(container, 'x')).toEqual(names.filter((_, index) => index % 2 === 0));
   });
 
+  it('labels each bar at -45 when a long first name takes only the room it needs and leaves each band wide enough', () => {
+    // 26 bands of about 21.5 px: a label turned 45° needs 21.2 px.
+    const names = ['synthetic-suite-01', ...Array.from({ length: 25 }, (_, index) => `name-${String(index + 2).padStart(2, '0')}`)];
+    const { container } = render(<CartesianChart payload={{ render: { x_axis: every, series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(names) }} />);
+    expect(ticksOf(container, 'x')).toEqual(names);
+    expect(new Set(anglesOf(container))).toEqual(new Set(['-45']));
+  });
+
   it('writes the categories of a horizontal chart level', () => {
     const { container } = render(<CartesianChart payload={{ render: { orientation: 'horizontal', x_axis: every, series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(LONG) }} />);
     expect(container.querySelector('.recharts-yAxis-tick-labels [transform*="rotate(-"]')).toBeNull();
@@ -139,5 +162,33 @@ describe('cartesian_chart tick_angle auto', () => {
     const data: CartesianData = { series: [{ name: 'Runs', points: Array.from({ length: 60 }, (_, index) => ({ x: 1_000_000_000 + index * 123_456_789, y: index })) }] };
     const { container } = render(<CartesianChart payload={{ render: { x_axis: { type: 'value', tick_angle: 'auto' }, series: [{ name: 'Runs', type: 'line' }] }, data }} />);
     expect(new Set(anglesOf(container))).toEqual(new Set(['0']));
+  });
+});
+
+describe('cartesian_chart room left of a turned first label', () => {
+  // 10 names of `chars` characters each.
+  const namesOf = (chars: number) => Array.from({ length: 10 }, (_, index) => `team-${String(index + 1).padStart(2, '0')}-`.padEnd(chars, 'x'));
+  const drawn = (names: string[], tick_angle: -45 | 0, type: 'bar' | 'line' = 'bar') => {
+    const { container, unmount } = render(<CartesianChart payload={{ render: { x_axis: { tick_angle }, series: [{ name: 'Runs', type }] }, data: dataOf(names) }} />);
+    const first = container.querySelector('.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value')!;
+    const plotLeft = Number(container.querySelector('.recharts-cartesian-grid-horizontal line')?.getAttribute('x1'));
+    // A label turned 45° ends at its tick and runs left by its estimated width times cos 45°.
+    const labelLeft = Number(first.getAttribute('x')) - (first.textContent ?? '').length * TICK_CHAR_WIDTH * Math.SQRT1_2;
+    unmount();
+    return { plotLeft, labelLeft };
+  };
+
+  it('adds no room when the first label fits within the y axis and half a band', () => {
+    // A 14-character label turned 45° runs about 64 px left: past the 44 px y axis, within the y axis and half of a 59 px band.
+    const turned = drawn(namesOf(14), -45);
+    expect(turned.plotLeft).toBe(drawn(namesOf(14), 0).plotLeft);
+    expect(turned.labelLeft).toBeGreaterThanOrEqual(0);
+  });
+
+  // A bar chart's first tick stands in the middle of its band, a line chart's on the plot's left edge.
+  it.each(['bar', 'line'] as const)('adds only the room that a longer first label of a %s chart needs, so it ends at the left edge of the chart', (type) => {
+    const { labelLeft } = drawn(namesOf(19), -45, type);
+    expect(labelLeft).toBeGreaterThanOrEqual(0);
+    expect(labelLeft).toBeLessThan(2);
   });
 });

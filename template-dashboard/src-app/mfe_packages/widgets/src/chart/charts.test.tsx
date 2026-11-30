@@ -172,6 +172,14 @@ describe('cartesian_chart', () => {
     expect(ticks.map((tick) => tick.getAttribute('fill'))).toEqual(ticks.map(() => 'var(--muted-foreground)'));
   });
 
+  it('marks a line point with no delivered point beside it, which has no segment to show it', () => {
+    const ys = [1, null, 2, null, 3, 4];
+    const data: CartesianData = { series: [{ name: 'Cost', points: ys.map((y, day) => ({ x: `Nov ${day + 1}`, y })) }] };
+    const { container } = render(<CartesianChart payload={{ render: { x_axis: { type: 'category' }, series: [{ name: 'Cost', type: 'line' }] }, data }} label="Cost per day" />);
+
+    expect(container.querySelectorAll('.recharts-line-dots circle')).toHaveLength(2);
+  });
+
   it('draws lines and areas on a time axis through their own points when the series are sampled at different times', () => {
     const data: CartesianData = {
       series: [
