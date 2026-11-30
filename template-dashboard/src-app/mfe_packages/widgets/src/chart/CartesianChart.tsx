@@ -1007,6 +1007,12 @@ export function CartesianChart({
                 // The hover dot marks a delivered point only, never a drawn-only value between a line's points.
                 const activeDot = (dot: { cx?: number; cy?: number; payload?: Row }) =>
                   typeof dot.payload?.[`v${index}`] === 'number' ? <circle cx={dot.cx} cy={dot.cy} r={4} fill={`var(--color-${key})`} stroke="var(--background)" strokeWidth={2} /> : <g />;
+                // A delivered point with no drawn value on either side has no segment, so a dot shows it.
+                const has = (row: number, value: 'v' | 's') => typeof rows[row]?.[`${value}${index}`] === 'number';
+                const loneDot = (dot: { cx?: number; cy?: number; index?: number }) => {
+                  const at = dot.index ?? -1;
+                  return has(at, 'v') && !has(at - 1, 's') && !has(at + 1, 's') ? <circle key={at} cx={dot.cx} cy={dot.cy} r={3} fill={`var(--color-${key})`} /> : <g key={at} />;
+                };
                 switch (typeOf(series.name)) {
                   case 'bar':
                     return (
@@ -1043,7 +1049,7 @@ export function CartesianChart({
                     return <Scatter key={key} {...axes} zAxisId={sizedSeries.includes(index) ? `z${index}` : undefined} dataKey={key} fill={`var(--color-${key})`} isAnimationActive={false} />;
                   default:
                     return (
-                      <Line key={key} {...axes} dataKey={key} type="monotone" stroke={`var(--color-${key})`} strokeDasharray={dash} strokeWidth={2} dot={false} activeDot={activeDot} isAnimationActive={false}>
+                      <Line key={key} {...axes} dataKey={key} type="monotone" stroke={`var(--color-${key})`} strokeDasharray={dash} strokeWidth={2} dot={loneDot} activeDot={activeDot} isAnimationActive={false}>
                         {name}
                         {extremes}
                       </Line>
