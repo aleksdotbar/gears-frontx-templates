@@ -83,13 +83,28 @@ describe('cartesian_chart long category names', () => {
     ['names of 10 characters with tick_labels every, where they do not fit their bands', { x_axis: { tick_labels: 'every' } }, SHORT],
     ['dates, where they do not fit their bands', {}, Array.from({ length: 30 }, (_, day) => `2026-10-${String(day + 1).padStart(2, '0')}`)],
     ['names that fit the column of a horizontal chart', { orientation: 'horizontal' }, ['alpha-service-test-suite', 'bravo-service-test-suite']],
-    ['long names on turned ticks', { x_axis: { tick_angle: -90 } }, LONG],
   ])('writes %s whole', (_case, chart, names) => {
     const axis = chart.orientation === 'horizontal' ? 'y' : 'x';
     const { container } = render(<CartesianChart payload={{ render: { ...chart, series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(names) }} />);
     const ticks = ticksOf(container, axis);
     expect(ticks.length).toBeGreaterThan(0);
     for (const tick of ticks) expect(names, `should be a whole name: ${tick}`).toContain(tick);
+  });
+
+  it.each<[string, CartesianRender['x_axis'], number]>([
+    ['-90', { tick_angle: -90 }, 1],
+    ['-45', { tick_angle: -45 }, Math.SQRT1_2],
+    ['auto', { tick_labels: 'every', tick_angle: 'auto' }, Math.SQRT1_2],
+  ])('cuts long names on ticks turned %s, so the x axis takes a third of the chart height at most', (_angle, x_axis, sine) => {
+    const { container } = render(<CartesianChart payload={{ render: { x_axis, series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(LONG) }} label="Runs" />);
+    const ticks = ticksOf(container, 'x');
+    expect(ticks.length).toBeGreaterThan(0);
+    for (const tick of ticks) {
+      expect(tick.endsWith('…'), `should be cut: ${tick}`).toBe(true);
+      expect(tick.length * TICK_CHAR_WIDTH * sine + 16, `should fit a third of the height: ${tick}`).toBeLessThanOrEqual(320 / 3);
+      expect(namesTickedBy(tick, LONG), `should stand for one name: ${tick}`).toHaveLength(1);
+    }
+    expect(namesOf('Runs')).toEqual(LONG);
   });
 
   it.each<[string, CartesianData]>([
@@ -111,7 +126,7 @@ describe('cartesian_chart tick_angle auto', () => {
 
   it.each<[string, string[], string]>([
     ['level, when every whole name fits its band', ['alpha-service-test-suite', 'bravo-service-test-suite', 'charlie-service-test-suite'], '0'],
-    ['at -45, when a name does not fit its band level', LONG, '-45'],
+    ['at -45, when a name does not fit its band level', WORDS.map((word) => `${word}-service-test`.slice(0, 16)), '-45'],
     ['at -90, when a band is narrower than a label turned 45° needs', MANY, '-90'],
   ])('labels each bar with its whole name %s', (_case, names, angle) => {
     const { container } = render(<CartesianChart payload={{ render: { x_axis: every, series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(names) }} />);

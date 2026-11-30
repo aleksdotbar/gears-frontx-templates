@@ -561,6 +561,8 @@ export function CartesianChart({
   const angle = compact || render.orientation === 'horizontal' ? 0 : askedAngle === 'auto' ? autoAngle() : askedAngle;
   const legend = compact && data.series.length <= 1 ? 'none' : render.legend_position;
   const sine = Math.sin((Math.abs(angle) * Math.PI) / 180);
+  // A turned category label is cut to keep the x axis to a third of the chart's height, as a horizontal chart keeps its categories to a third of its width.
+  const turnedChars = angle === 0 ? Infinity : Math.max(0, height / 3 - 16 - xTitle) / sine / TICK_CHAR_WIDTH;
   // The x axis height for tick labels of up to `longest` characters at the tick angle, with the x title.
   const xAxisHeight = (longest: number) => (angle === 0 ? 30 : Math.ceil(longest * TICK_CHAR_WIDTH * sine) + 16) + xTitle;
   // A rotated label runs left of its tick: the first one's label can pass the y axis, so the chart keeps that room and the plot is narrower by it.
@@ -761,7 +763,7 @@ export function CartesianChart({
   // Value labels: `auto` writes them when each bar is wide enough. Bars of one stack share a slot; Recharts gives the slots 80% of a category.
   const barSlots = new Set(data.series.map((series, index) => (typeOf(series.name) === 'bar' ? (optionOf(series.name)?.stack_group ?? `s${index}`) : null)).filter(Boolean)).size;
   // A rotated label runs left of its tick: the first category's label can pass the y axis, so the chart keeps that room and the plot is narrower by it.
-  const firstLabel = rows.length > 0 ? tickText(rows[0].x ?? null).length : 0;
+  const firstLabel = rows.length > 0 ? Math.min(tickText(rows[0].x ?? null).length, axis === 'category' ? turnedChars : Infinity) : 0;
   const rotatedOverhang = horizontal ? 0 : overhangOf(firstLabel);
   const longest = rows.reduce((max, row) => Math.max(max, tickText(row.x ?? null).length), 0);
   // A horizontal chart writes its categories beside the plot: the axis takes their width, up to a third of the chart.
@@ -782,8 +784,8 @@ export function CartesianChart({
   const every = axis === 'category' && render.x_axis?.tick_labels === 'every';
   const slot = rows.length > 0 ? (horizontal ? plotHeight : plotWidth) / rows.length : 0;
   // A category label longer than its room is cut with an ellipsis: a horizontal chart's room is its category column, a
-  // level label's its band less the gap between labels. A turned label runs across its band and stays whole.
-  const tickRoom = horizontal ? categoryColumn - 12 : angle === 0 && slot > 0 ? slot - TICK_GAP[every ? 'every' : 'auto'] : Infinity;
+  // level label's its band less the gap between labels, a turned label's a third of the chart's height.
+  const tickRoom = horizontal ? categoryColumn - 12 : angle !== 0 ? turnedChars * TICK_CHAR_WIDTH : slot > 0 ? slot - TICK_GAP[every ? 'every' : 'auto'] : Infinity;
   const categoryTick = cutTicks(axis === 'category' ? rows.map((row) => tickText(row.x ?? null)) : [], tickRoom / TICK_CHAR_WIDTH);
   const axisTick = (value: string | number | null) => categoryTick(tickText(value));
   const longestTick = rows.reduce((max, row) => Math.max(max, axisTick(row.x ?? null).length), 0);
@@ -940,7 +942,7 @@ export function CartesianChart({
                   minTickGap={every ? 0 : TICK_GAP.auto}
                   interval={axis === 'category' ? categoryInterval : undefined}
                   {...xTick}
-                  height={xAxisHeight(longest)}
+                  height={xAxisHeight(axis === 'category' ? longestTick : longest)}
                 />
               )}
               {valueAxis('primary')}
