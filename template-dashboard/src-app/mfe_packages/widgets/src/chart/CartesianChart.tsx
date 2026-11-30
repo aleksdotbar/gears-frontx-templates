@@ -544,17 +544,23 @@ export function CartesianChart({
   const xTitle = render.x_axis?.label ? AXIS_TITLE : 0;
   const rows = rowsOf(data, axis);
   const secondary = data.series.some((_, index) => onSecondary(index));
+  // The plot's width with no left margin: the chart less its value axes, or less the right margin without a secondary axis.
+  const levelPlotWidth = width - primaryWidth - (secondary ? secondaryWidth : 8);
+  // INVARIANT: With bars, Recharts gives each category a band and puts its tick in the middle of the band. Without bars, the first tick is on the plot's left edge.
+  const bands = axis === 'category' && data.series.some((series) => typeOf(series.name) === 'bar') ? rows.length : 0;
+  // The left margin for a first label that runs `run` px left of its tick. The label can use the y axis and half of the first band.
+  // The margin makes each band narrower, so the margin solves margin = run - primaryWidth - (levelPlotWidth - margin) / (2 × bands).
+  const leftMarginOf = (run: number) => Math.max(0, Math.ceil(bands > 0 ? (2 * bands * (run - primaryWidth) - levelPlotWidth) / (2 * bands - 1) : run - primaryWidth));
   // `auto` turns the category ticks only as far as each band needs to hold its whole label: level, then 45°, then 90°.
   // When no turn fits every band, 90° wins only where it labels more bands: 45° keeps the axis lower.
   const autoAngle = (): 0 | -45 | -90 => {
     if (axis !== 'category' || rows.length === 0 || width === 0) return 0;
-    const plot = width - primaryWidth - (secondary ? secondaryWidth : 8);
     const longest = rows.reduce((max, row) => Math.max(max, tickText(row.x ?? null).length), 0);
-    if (longest * TICK_CHAR_WIDTH + TICK_GAP.every <= plot / rows.length) return 0;
-    const overhang = Math.max(0, Math.ceil(tickText(rows[0].x ?? null).length * TICK_CHAR_WIDTH * Math.SQRT1_2) - primaryWidth);
-    const turned = (plot - overhang) / rows.length;
+    if (longest * TICK_CHAR_WIDTH + TICK_GAP.every <= levelPlotWidth / rows.length) return 0;
+    const overhang = leftMarginOf(Math.ceil(tickText(rows[0].x ?? null).length * TICK_CHAR_WIDTH * Math.SQRT1_2));
+    const turned = (levelPlotWidth - overhang) / rows.length;
     if (TICK_TEXT_HEIGHT * Math.SQRT2 <= turned) return -45;
-    return Math.ceil((TICK_TEXT_HEIGHT * rows.length) / plot) < Math.ceil((TICK_TEXT_HEIGHT * Math.SQRT2) / turned) ? -90 : -45;
+    return Math.ceil((TICK_TEXT_HEIGHT * rows.length) / levelPlotWidth) < Math.ceil((TICK_TEXT_HEIGHT * Math.SQRT2) / turned) ? -90 : -45;
   };
   const askedAngle = render.x_axis?.tick_angle ?? 0;
   // tick_angle turns the x ticks under the plot; a horizontal chart writes its categories level beside it.
@@ -566,7 +572,7 @@ export function CartesianChart({
   // The x axis height for tick labels of up to `longest` characters at the tick angle, with the x title.
   const xAxisHeight = (longest: number) => (angle === 0 ? 30 : Math.ceil(longest * TICK_CHAR_WIDTH * sine) + 16) + xTitle;
   // A rotated label runs left of its tick: the first one's label can pass the y axis, so the chart keeps that room and the plot is narrower by it.
-  const overhangOf = (firstLabel: number) => (angle === 0 ? 0 : Math.max(0, Math.ceil(firstLabel * TICK_CHAR_WIDTH * Math.cos((Math.abs(angle) * Math.PI) / 180)) - primaryWidth));
+  const overhangOf = (firstLabel: number) => (angle === 0 ? 0 : leftMarginOf(Math.ceil(firstLabel * TICK_CHAR_WIDTH * Math.cos((Math.abs(angle) * Math.PI) / 180))));
   const xTick = { angle, tick: angle === 0 ? TICK : ONE_LINE_TICK, textAnchor: angle === 0 ? ('middle' as const) : ('end' as const) };
 
   // Scatter series on a value or time x axis carry their own x and y per point, so the chart draws each series on two value axes.
@@ -771,7 +777,7 @@ export function CartesianChart({
   const categoryWidth = Math.min(Math.ceil(longest * TICK_CHAR_WIDTH) + 12, categoryColumn) + (render.x_axis?.label ? AXIS_TITLE : 0);
   // A value axis along a horizontal chart is as tall as its ticks, and its own title when it has one.
   const valueAxisHeight = (side: 'primary' | 'secondary') => 30 + ((side === 'primary' ? render.y_axis : render.y_axis_secondary)?.label ? AXIS_TITLE : 0);
-  const plotWidth = horizontal ? width - categoryWidth - 8 : width - primaryWidth - (secondary ? secondaryWidth : 8) - rotatedOverhang;
+  const plotWidth = horizontal ? width - categoryWidth - 8 : levelPlotWidth - rotatedOverhang;
   // A horizontal bar's thickness: its share of the plot's height.
   const plotHeight = height - valueAxisHeight('primary') - (secondary ? valueAxisHeight('secondary') : 0) - 8;
   const barWidth = barSlots > 0 && rows.length > 0 ? Math.min(((horizontal ? plotHeight : plotWidth) * 0.8) / rows.length / barSlots, render.max_bar_width ?? Infinity) : 0;
