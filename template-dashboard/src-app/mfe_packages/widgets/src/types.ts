@@ -96,6 +96,8 @@ export interface PieRender {
   center?: 'none' | 'total';
   /** A short caption under the total; with `center: total` only. */
   center_label?: string;
+  /** What a slice writes on itself: `value`, `share` of the sum, or `none` (the default); a slice too small for it writes nothing. */
+  slice_labels?: 'none' | 'value' | 'share';
 }
 
 export interface PieData {

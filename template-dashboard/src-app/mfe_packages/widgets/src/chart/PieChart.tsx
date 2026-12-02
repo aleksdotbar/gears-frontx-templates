@@ -1,4 +1,4 @@
-import { Label, Pie, PieChart as RechartsPieChart } from 'recharts';
+import { Label, Pie, PieChart as RechartsPieChart, type PieLabelRenderProps } from 'recharts';
 import { ChartContainer, ChartTooltip, type ChartConfig } from '@gears-frontx/ui-kit';
 import type { PickedMark, RenderWidgetPayload } from '@gears-frontx/frontx-dashboard-root/contract';
 
@@ -69,6 +69,35 @@ function CenterTotal({ cx, cy, innerRadius, total, caption }: { cx: number; cy: 
   );
 }
 
+// A slice label: the micro text of the value labels, about this wide a character and this high a line, with this much
+// room around it in its slice.
+const SLICE_CHAR_WIDTH = 6.2;
+const SLICE_LINE = 12;
+const SLICE_PAD = 4;
+// A full pie writes its labels at this share of its radius, where a slice is wide enough for more text than at its edge.
+const PIE_LABEL_RADIUS = 0.6;
+const RADIAN = Math.PI / 180;
+
+/**
+ * A slice's value or share, at the middle of its ring, while the text fits the slice there: a slice narrower than its
+ * text, or a ring lower than a line, writes none, and the tooltip, the legend and the text alternative still name it.
+ */
+function sliceLabel(textOf: (index: number) => string) {
+  return function SliceLabel({ cx, cy, midAngle, innerRadius, outerRadius, percent, index }: PieLabelRenderProps) {
+    const [x0, y0, inner, outer, angle] = [cx, cy, innerRadius, outerRadius, midAngle].map(Number);
+    const text = textOf(Number(index));
+    const radius = inner > 0 ? (inner + outer) / 2 : outer * PIE_LABEL_RADIUS;
+    const sweep = Number(percent) * 2 * Math.PI;
+    const chord = sweep >= Math.PI ? 2 * radius : 2 * radius * Math.sin(sweep / 2);
+    if (text === '' || text.length * SLICE_CHAR_WIDTH + SLICE_PAD > chord || outer - inner < SLICE_LINE + SLICE_PAD) return null;
+    return (
+      <text x={x0 + radius * Math.cos(-angle * RADIAN)} y={y0 + radius * Math.sin(-angle * RADIAN)} textAnchor="middle" dominantBaseline="central" className={styles.pieSliceLabel}>
+        {text}
+      </text>
+    );
+  };
+}
+
 /** The `pie_chart` widget: the kit chart with one Recharts pie; two radius items make a donut. */
 export function PieChart({
   payload,
@@ -122,6 +151,13 @@ export function PieChart({
   const total = render.center === 'total' && Number.isFinite(sum) ? format(sum) : null;
   const totalRow = total === null ? [] : [[render.center_label ?? texts.pie.total, total]];
   const legend = !isCompact(height) || asked === 'none' ? asked : narrow ? 'none' : asked === 'top' || asked === 'bottom' ? 'right' : asked;
+  // A slice writes its delivered value, or its share of the sum, by slice_labels.
+  const shareOf = (value: number | null) => (value === null || !Number.isFinite(sum) || sum === 0 ? null : value / sum);
+  const sliceText = (index: number) => {
+    const value = data.slices[index]?.value ?? null;
+    return render.slice_labels === 'share' ? formatValue(shareOf(value), { value_type: 'percent' }, locale) : format(value);
+  };
+  const labelled = render.slice_labels === 'value' || render.slice_labels === 'share';
 
   return (
     <div ref={measure} className={styles.fill} role="figure" aria-label={label}>
@@ -140,7 +176,7 @@ export function PieChart({
             <RechartsPieChart>
               {/* The config label already carries the slice's formatted value, so the tooltip shows the label alone. */}
               <ChartTooltip content={<PlotTooltipContent nameKey="key" hideLabel formatter={(_value, key) => <span>{String(config[String(key)]?.label ?? '')}</span>} />} />
-              <Pie data={rows} dataKey="value" nameKey="key" innerRadius={inner} outerRadius={outer} isAnimationActive={false} onClick={onPick ? (_entry: unknown, index: number) => onPick(index) : undefined}>
+              <Pie data={rows} dataKey="value" nameKey="key" innerRadius={inner} outerRadius={outer} label={labelled ? sliceLabel(sliceText) : false} labelLine={false} isAnimationActive={false} onClick={onPick ? (_entry: unknown, index: number) => onPick(index) : undefined}>
                 {total === null ? null : (
                   <Label
                     position="center"
