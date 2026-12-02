@@ -1038,3 +1038,32 @@ describe('cartesian_chart point_labels', () => {
     expect(labelsOf(container).sort((a, b) => a.x - b.x).map((label) => label.text)).toEqual(['15', '9', '8']);
   });
 });
+
+describe('cartesian_chart label_decimals', () => {
+  const SHARES: CartesianData = { series: [{ name: 'share', points: [{ x: 'Mon', y: 0.04 }, { x: 'Tue', y: -1.25 }, { x: 'Wed', y: 12.345 }] }] };
+  const labelsOf = (container: HTMLElement) => [...container.querySelectorAll('text.valueLabel')].map((text) => text.textContent).filter(Boolean);
+
+  it('rounds the label of a plain number and keeps the delivered value in the bar and the text alternative', () => {
+    const { container } = render(<CartesianChart payload={{ render: { series: [{ name: 'share', type: 'bar' }], value_labels: 'always', label_decimals: 1 }, data: SHARES }} label="Shares" />);
+    expect(labelsOf(container)).toEqual(['0', '-1.3', '12.3']);
+    expect(bars(container)[0][0].height).toBeGreaterThan(0);
+    const rows = within(alternative('Shares')).getAllByRole('row', { hidden: true }).map((row) => row.textContent).join(' ');
+    expect(rows).toContain('0.04');
+    expect(rows).toContain('12.345');
+  });
+
+  it('rounds the point labels of a line', () => {
+    const { container } = render(<CartesianChart payload={{ render: { series: [{ name: 'share', type: 'line' }], point_labels: 'always', label_decimals: 1 }, data: SHARES }} />);
+    expect(labelsOf(container)).toEqual(['0', '-1.3', '12.3']);
+  });
+
+  it('writes every label as before without label_decimals, and leaves a value_format with its own decimals alone', () => {
+    const { container } = render(<CartesianChart payload={{ render: { series: [{ name: 'share', type: 'bar' }], value_labels: 'always' }, data: SHARES }} />);
+    expect(labelsOf(container)).toEqual(['0.04', '-1.25', '12.345']);
+    cleanup();
+    const formatted = render(
+      <CartesianChart payload={{ render: { series: [{ name: 'share', type: 'bar' }], value_labels: 'always', label_decimals: 0 }, value_format: { value_type: 'number', decimals: 2 }, data: SHARES }} />,
+    );
+    expect(labelsOf(formatted.container)).toEqual(['0.04', '-1.25', '12.35']);
+  });
+});
