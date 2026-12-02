@@ -425,6 +425,21 @@ describe('heatmap in calendar mode', () => {
     expect([value(container).textContent, value(container).hidden]).toEqual(['1234', false]);
   });
 
+  it('writes a matrix cell value whole or not at all, as a calendar tile does, and keeps it in the cell name', () => {
+    // jsdom lays nothing out: a cell is 36 px wide and its text 8 px a character, so 1,234 is cut and 12 fits.
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+      return this.classList.contains('heatCell') ? (this.textContent ?? '').length * 8 : 0;
+    });
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      return this.classList.contains('heatCell') ? 36 : 0;
+    });
+    const payload = { render: { show_cell_values: true }, data: { rows: [{ x: 'Mon', y: 'Web', value: 1234 }, { x: 'Tue', y: 'Web', value: 12 }] } };
+    const { container } = render(<Heatmap payload={payload} label="Reviews" />);
+    const values = [...container.querySelectorAll<HTMLElement>('[data-heat-value]')].map((value) => [value.textContent, value.hidden]);
+    expect(values).toEqual([['1,234', true], ['12', false]]);
+    expect(tileNames(container)).toContain('Mon, Web: 1,234');
+  });
+
   it('takes the render scale ends in calendar mode', () => {
     const { container } = render(<Heatmap payload={{ render: { mode: 'calendar', min_value: 0, max_value: 16 }, data: DAYS }} label="Daily" />);
     expect(tileNames(container)).toContain('Oct 14, 2026: 8');
