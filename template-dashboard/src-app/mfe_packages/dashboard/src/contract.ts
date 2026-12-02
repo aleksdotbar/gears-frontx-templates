@@ -60,6 +60,7 @@ export interface DashboardCell {
   height?: GridHeightClass;
   /** `true` when absent; `false` draws the widget with no card, header or larger-view button. */
   frame?: boolean;
+  description_style?: 'badge' | 'subtitle';
   widget: WidgetInstance;
   larger_view?: WidgetInstance;
 }

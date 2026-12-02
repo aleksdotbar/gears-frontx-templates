@@ -93,6 +93,24 @@ describe('CellFrame', () => {
     expect(badge.parentElement!.parentElement!.children).toHaveLength(2);
   });
 
+  it('draws the description of a subtitle cell in the line under its title, as the cell\'s accessible description, with no badge', () => {
+    const line = 'Merge commits are left out, and a repository counts from the day of its first sync';
+    render(<CellFrame title="Orders" description={line} descriptionStyle="subtitle" state="shown" largerView={{ title: 'Orders by day', state: 'shown' }} />);
+    const cell = screen.getByRole('group', { name: 'Orders', description: line });
+    const subtitle = screen.getByText(line);
+    expect(cell.contains(subtitle)).toBe(true);
+    expect(subtitle.previousElementSibling?.textContent).toBe('Orders');
+    const larger = screen.getByRole('button', { name: 'Open Orders larger' });
+    expect(larger.parentElement!.contains(subtitle)).toBe(false);
+    expect(larger.parentElement!.children).toHaveLength(1);
+  });
+
+  it('keeps the badge, and no accessible description, for a cell whose descriptionStyle is badge', () => {
+    render(<CellFrame title="Orders" description="All time" descriptionStyle="badge" state="shown" />);
+    expect(screen.getByTitle('All time').className).toContain('description');
+    expect(screen.getByRole('group', { name: 'Orders', description: '' })).toBeTruthy();
+  });
+
   it('shows the description badge of a cell without a larger view in the same place', () => {
     render(<CellFrame title="Orders" description="All time" state="shown" />);
     const badge = screen.getByTitle('All time');

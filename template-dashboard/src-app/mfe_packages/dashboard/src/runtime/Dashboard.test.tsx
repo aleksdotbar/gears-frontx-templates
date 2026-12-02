@@ -1711,6 +1711,17 @@ describe('variables from the host', () => {
     }, 15_000);
   });
 
+  it('draws a widget description under the title of a cell whose description_style is subtitle, and in the badge of a cell without it', async () => {
+    const described = (cell: (typeof CELLS)[number], title: string, extra: Record<string, unknown> = {}) => ({ ...cell, ...extra, widget: { ...cell.widget, title, description: `${title} line` } });
+    const { host } = countingHost(fileOf(undefined, [described(CELLS[2], 'Subtitled', { description_style: 'subtitle' }), described(CELLS[3], 'Badged')]));
+    const { container } = render(<PeriodHost root={new DashboardRoot({ host, entries: entriesWithValues, origin: 'http://localhost' })} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+    await waitFor(() => expect(values(container)).toEqual(['value 30', 'value null']), { timeout: 5000 });
+    expect(screen.getByRole('group', { name: 'Subtitled', description: 'Subtitled line' })).toBeTruthy();
+    expect(screen.getByText('Subtitled line').previousElementSibling?.textContent).toBe('Subtitled');
+    expect(screen.getByRole('group', { name: 'Badged', description: '' })).toBeTruthy();
+    expect(screen.getByTitle('Badged line').className).toContain('description');
+  }, 15_000);
+
   describe('a frameless cell', () => {
     const markdown =(DEMO_SERVED_FILE.instances.find((instance) => instance.id === DEMO_DASHBOARD_ID) as { layout: { cells: { widget: { id: string } }[] } }).layout.cells.find((cell) =>
       cell.widget.id.includes('.markdown_card.'),
