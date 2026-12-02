@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useReducer, useRef, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useReducer, useRef, type ReactNode, type Ref, type RefObject } from 'react';
 import { ExpandIcon } from 'lucide-react';
 import {
   Badge,
@@ -180,6 +180,10 @@ export interface CellAction {
   /** With an icon the button shows the icon only, as the larger-view button does; without one it shows `label`. */
   icon?: ReactNode;
   onSelect: () => void;
+  /** Receives the button, so the host can place a popup at it and give it the focus back. */
+  buttonRef?: Ref<HTMLButtonElement>;
+  /** Set when the button opens a menu: the button then says so with `aria-haspopup` and `aria-expanded`. */
+  menu?: { open: boolean };
 }
 
 function DescriptionBadge({ text }: { text: string }) {
@@ -191,8 +195,18 @@ function DescriptionBadge({ text }: { text: string }) {
 }
 
 function ActionButtons({ actions }: { actions?: readonly CellAction[] }) {
-  return actions?.map(({ label, icon, onSelect }, index) => (
-    <Button key={index} variant="ghost" size="sm" icon={icon} aria-label={icon ? label : undefined} onClick={() => onSelect()}>
+  return actions?.map(({ label, icon, onSelect, buttonRef, menu }, index) => (
+    <Button
+      key={index}
+      ref={buttonRef}
+      variant="ghost"
+      size="sm"
+      icon={icon}
+      aria-label={icon ? label : undefined}
+      aria-haspopup={menu ? 'menu' : undefined}
+      aria-expanded={menu?.open}
+      onClick={() => onSelect()}
+    >
       {icon ? null : label}
     </Button>
   ));

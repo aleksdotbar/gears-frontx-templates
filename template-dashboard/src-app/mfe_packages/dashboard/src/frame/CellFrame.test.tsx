@@ -447,6 +447,30 @@ describe('CellFrame', () => {
       expect(screen.getByRole('dialog', { name: 'Orders by day' })).toBeTruthy();
     });
 
+    it('gives the host the button of an action, and says the button opens a menu and whether it is open only when the action asks', () => {
+      let button: HTMLButtonElement | null = null;
+      const menuAction = (open: boolean) => ({
+        label: 'More',
+        icon: <svg />,
+        onSelect: () => undefined,
+        buttonRef: (element: HTMLButtonElement | null) => {
+          button = element;
+        },
+        menu: { open },
+      });
+      const { rerender } = render(<CellFrame title="Orders" state="shown" actions={[menuAction(false), { label: 'Rows', onSelect: () => undefined }]} />);
+      const more = screen.getByRole('button', { name: 'More' });
+      expect(button).toBe(more);
+      expect(more.getAttribute('aria-haspopup')).toBe('menu');
+      expect(more.getAttribute('aria-expanded')).toBe('false');
+      const rows = screen.getByRole('button', { name: 'Rows' });
+      expect(rows.hasAttribute('aria-haspopup')).toBe(false);
+      expect(rows.hasAttribute('aria-expanded')).toBe(false);
+
+      rerender(<CellFrame title="Orders" state="shown" actions={[menuAction(true), { label: 'Rows', onSelect: () => undefined }]} />);
+      expect(screen.getByRole('button', { name: 'More' }).getAttribute('aria-expanded')).toBe('true');
+    });
+
     it.each([
       ['no actions', undefined],
       ['an empty list', []],
