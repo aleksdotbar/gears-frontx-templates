@@ -1711,15 +1711,15 @@ describe('variables from the host', () => {
     }, 15_000);
   });
 
-  it('draws a widget description under the title of a cell whose description_style is subtitle, and in the badge of a cell without it', async () => {
-    const described = (cell: (typeof CELLS)[number], title: string, extra: Record<string, unknown> = {}) => ({ ...cell, ...extra, widget: { ...cell.widget, title, description: `${title} line` } });
-    const { host } = countingHost(fileOf(undefined, [described(CELLS[2], 'Subtitled', { description_style: 'subtitle' }), described(CELLS[3], 'Badged')]));
+  it('draws a widget subtitle under the cell title and the larger-view subtitle under the overlay title', async () => {
+    const cell = { ...CELLS[2], larger_view: { ...CELLS[2].widget, id: CELLS[2].widget.id.replace(/[0-9a-f]{4}$/, 'c002'), title: 'Deploys', subtitle: 'Overlay line' }, widget: { ...CELLS[2].widget, title: 'Deploys', description: 'All time', subtitle: 'Cell line' } };
+    const { host } = countingHost(fileOf(undefined, [cell]));
     const { container } = render(<PeriodHost root={new DashboardRoot({ host, entries: entriesWithValues, origin: 'http://localhost' })} dashboardId={VARIABLES_ID} theme="light" language="en" />);
-    await waitFor(() => expect(values(container)).toEqual(['value 30', 'value null']), { timeout: 5000 });
-    expect(screen.getByRole('group', { name: 'Subtitled', description: 'Subtitled line' })).toBeTruthy();
-    expect(screen.getByText('Subtitled line').previousElementSibling?.textContent).toBe('Subtitled');
-    expect(screen.getByRole('group', { name: 'Badged', description: '' })).toBeTruthy();
-    expect(screen.getByTitle('Badged line').className).toContain('description');
+    await waitFor(() => expect(values(container)).toEqual(['value 30']), { timeout: 5000 });
+    expect(screen.getByRole('group', { name: 'Deploys', description: 'Cell line' })).toBeTruthy();
+    expect(screen.getByTitle('All time').className).toContain('description');
+    fireEvent.click(screen.getByRole('button', { name: 'Open Deploys larger' }));
+    expect(await screen.findByRole('dialog', { name: 'Deploys', description: 'Overlay line' })).toBeTruthy();
   }, 15_000);
 
   describe('a frameless cell', () => {

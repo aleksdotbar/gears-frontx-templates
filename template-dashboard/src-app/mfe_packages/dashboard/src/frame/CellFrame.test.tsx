@@ -93,21 +93,20 @@ describe('CellFrame', () => {
     expect(badge.parentElement!.parentElement!.children).toHaveLength(2);
   });
 
-  it('draws the description of a subtitle cell in the line under its title, as the cell\'s accessible description, with no badge', () => {
+  it('draws the subtitle in the line under the title, as the cell\'s accessible description, and keeps the description badge beside the actions', () => {
     const line = 'Merge commits are left out, and a repository counts from the day of its first sync';
-    render(<CellFrame title="Orders" description={line} descriptionStyle="subtitle" state="shown" largerView={{ title: 'Orders by day', state: 'shown' }} />);
+    render(<CellFrame title="Orders" description="All time" subtitle={line} state="shown" largerView={{ title: 'Orders by day', state: 'shown' }} />);
     const cell = screen.getByRole('group', { name: 'Orders', description: line });
     const subtitle = screen.getByText(line);
     expect(cell.contains(subtitle)).toBe(true);
     expect(subtitle.previousElementSibling?.textContent).toBe('Orders');
     const larger = screen.getByRole('button', { name: 'Open Orders larger' });
     expect(larger.parentElement!.contains(subtitle)).toBe(false);
-    expect(larger.parentElement!.children).toHaveLength(1);
+    expect(screen.getByTitle('All time').nextElementSibling).toBe(larger);
   });
 
-  it('keeps the badge, and no accessible description, for a cell whose descriptionStyle is badge', () => {
-    render(<CellFrame title="Orders" description="All time" descriptionStyle="badge" state="shown" />);
-    expect(screen.getByTitle('All time').className).toContain('description');
+  it('gives a cell without a subtitle no accessible description', () => {
+    render(<CellFrame title="Orders" description="All time" state="shown" />);
     expect(screen.getByRole('group', { name: 'Orders', description: '' })).toBeTruthy();
   });
 
@@ -139,6 +138,15 @@ describe('CellFrame', () => {
     // The header holds the badge's group alone: no title element, empty or not, sits before it.
     expect(badge.parentElement!.parentElement!.children).toHaveLength(1);
     expect(badge.className).toContain('description');
+  });
+
+  it('shows the larger-view subtitle under the overlay title, as the dialog\'s description, and its description in a badge before the overlay actions', async () => {
+    const user = userEvent.setup();
+    const largerView = { title: 'Orders by day', description: 'All time', subtitle: 'Overlay line', state: 'shown' as const, actions: [{ label: 'Rows', onSelect: () => undefined }] };
+    render(<CellFrame title="Orders" state="shown" largerView={largerView} />);
+    await user.click(screen.getByRole('button', { name: 'Open Orders larger' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Orders by day', description: 'Overlay line' });
+    expect(within(dialog).getByTitle('All time').nextElementSibling).toBe(within(dialog).getByRole('button', { name: 'Rows' }));
   });
 
   it('shows the larger-view widget\'s own description under the overlay title', async () => {

@@ -19,7 +19,7 @@ import {
   Text,
 } from '@gears-frontx/ui-kit';
 
-import type { CellFailureKind, DashboardCell } from '../contract';
+import type { CellFailureKind } from '../contract';
 import styles from './frame.module.css';
 
 /** The cell load state the root owns. The widget's own empty state is `shown` for the root. */
@@ -182,6 +182,14 @@ export interface CellAction {
   onSelect: () => void;
 }
 
+function DescriptionBadge({ text }: { text: string }) {
+  return (
+    <Badge variant="secondary" className={styles.description} title={text}>
+      <span className={styles.descriptionText}>{text}</span>
+    </Badge>
+  );
+}
+
 function ActionButtons({ actions }: { actions?: readonly CellAction[] }) {
   return actions?.map(({ label, icon, onSelect }, index) => (
     <Button key={index} variant="ghost" size="sm" icon={icon} aria-label={icon ? label : undefined} onClick={() => onSelect()}>
@@ -194,6 +202,7 @@ export interface LargerView {
   title: string;
   /** The larger-view widget's own line under its title; without it the overlay header shows the title alone. */
   description?: string;
+  subtitle?: string;
   state: CellState;
   content?: ReactNode;
   /** Called when the overlay opens or closes; the root mounts the larger-view widget while it is open. */
@@ -213,7 +222,7 @@ export interface LargerView {
 export function CellFrame({
   title,
   description,
-  descriptionStyle,
+  subtitle,
   state,
   failure,
   children,
@@ -230,7 +239,7 @@ export function CellFrame({
   title?: string;
   /** A short text in a badge beside the cell's actions, cut with an ellipsis; without it the header shows the title alone. */
   description?: string;
-  descriptionStyle?: DashboardCell['description_style'];
+  subtitle?: string;
   state: CellState;
   /** The kind of the failure in the cannot-be-shown state, which picks its text from `texts.cannotBeShownFor`. */
   failure?: CellFailureKind;
@@ -242,8 +251,6 @@ export function CellFrame({
 }) {
   const focus = useRetryFocus(state, onRetry);
   const subtitleId = useId();
-  const subtitle = descriptionStyle === 'subtitle' ? description : undefined;
-  const badge = subtitle ? undefined : description;
   if (!frame) {
     return (
       <div ref={focus.wrapper} tabIndex={-1} data-cell-frame="none" className={styles.frameless} aria-busy={state === 'loading' || undefined}>
@@ -253,6 +260,8 @@ export function CellFrame({
       </div>
     );
   }
+  const overlayLine = largerView?.subtitle || largerView?.description;
+  const overlayBadge = largerView?.subtitle ? largerView.description : undefined;
   return (
     <Card
       ref={focus.wrapper}
@@ -265,7 +274,7 @@ export function CellFrame({
       className={styles.cell}
       aria-busy={state === 'loading' || undefined}
     >
-      {title || description || largerView || actions?.length ? (
+      {title || subtitle || description || largerView || actions?.length ? (
         <CardHeader>
           {title ? <CardTitle>{title}</CardTitle> : null}
           {subtitle ? (
@@ -273,13 +282,9 @@ export function CellFrame({
               {subtitle}
             </CardDescription>
           ) : null}
-          {badge || largerView || actions?.length ? (
+          {description || largerView || actions?.length ? (
             <CardAction className={styles.actions}>
-              {badge ? (
-                <Badge variant="secondary" className={styles.description} title={badge}>
-                  <span className={styles.descriptionText}>{badge}</span>
-                </Badge>
-              ) : null}
+              {description ? <DescriptionBadge text={description} /> : null}
               <ActionButtons actions={actions} />
               {largerView ? (
                 <Dialog onOpenChange={(open) => largerView.onOpenChange?.(open)}>
@@ -287,9 +292,10 @@ export function CellFrame({
                   <DialogContent size="lg" container={largerView.container ?? undefined} closeLabel={texts.close} className={styles.overlay} aria-modal="true">
                     <DialogHeader>
                       <DialogTitle>{largerView.title}</DialogTitle>
-                      {largerView.description ? <DialogDescription>{largerView.description}</DialogDescription> : null}
-                      {largerView.actions?.length ? (
+                      {overlayLine ? <DialogDescription>{overlayLine}</DialogDescription> : null}
+                      {overlayBadge || largerView.actions?.length ? (
                         <div className={styles.actions}>
+                          {overlayBadge ? <DescriptionBadge text={overlayBadge} /> : null}
                           <ActionButtons actions={largerView.actions} />
                         </div>
                       ) : null}
