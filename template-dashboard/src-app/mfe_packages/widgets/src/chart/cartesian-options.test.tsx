@@ -957,3 +957,60 @@ describe('cartesian_chart series tones', () => {
     expect([0, 1, 2].map((index) => colourOf(container, `s${index}`))).toEqual(['var(--chart-5)', 'var(--chart-4)', 'var(--chart-2)']);
   });
 });
+
+describe('cartesian_chart point_labels', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // About the width of one character of a value label, at the micro text size.
+  const CHARACTER = 6;
+  const labelsOf = (container: HTMLElement) =>
+    [...container.querySelectorAll('text.valueLabel')].filter((text) => text.textContent).map((text) => ({ text: text.textContent ?? '', x: Number(text.getAttribute('x')), anchor: text.getAttribute('text-anchor') }));
+  // The left and right ends of a label as its anchor places it.
+  const endsOf = ({ text, x, anchor }: ReturnType<typeof labelsOf>[number]) => {
+    const width = text.length * CHARACTER;
+    return anchor === 'start' ? [x, x + width] : anchor === 'end' ? [x - width, x] : [x - width / 2, x + width / 2];
+  };
+  const days = Array.from({ length: 30 }, (_, index) => `d${index}`);
+  const line = (type: 'line' | 'area', point_labels?: CartesianRender['point_labels']) =>
+    render(<CartesianChart payload={{ render: { series: [{ name: 'deploys', type }], ...(point_labels ? { point_labels } : {}) }, data: { series: [{ name: 'deploys', points: days.map((x, index) => ({ x, y: 1000 + index })) }] } }} />);
+
+  it.each<'line' | 'area'>(['line', 'area'])('writes no point label on a %s without point_labels, as before', (type) => {
+    expect(labelsOf(line(type).container)).toEqual([]);
+    cleanup();
+    expect(labelsOf(line(type, 'never').container)).toEqual([]);
+  });
+
+  it.each<'line' | 'area'>(['line', 'area'])('writes the values of a %s over its points at a regular step, from the first, so no two labels touch', (type) => {
+    const labels = labelsOf(line(type, 'always').container).sort((a, b) => a.x - b.x);
+    expect(labels.length).toBeGreaterThan(1);
+    expect(labels.length).toBeLessThan(30);
+    expect(labels[0].text).toBe('1,000');
+    const offsets = labels.map((label) => Number(label.text.replace(',', '')) - 1000);
+    const step = offsets[1] - offsets[0];
+    expect(offsets).toEqual(offsets.map((_, index) => index * step));
+    for (const [index, label] of labels.slice(1).entries()) {
+      expect(endsOf(label)[0], `labels ${index} and ${index + 1} touch`).toBeGreaterThan(endsOf(labels[index])[1]);
+    }
+  });
+
+  it('keeps a label at the edge of the plot inside the chart', () => {
+    const { container } = render(<CartesianChart payload={{ render: { series: [{ name: 'deploys', type: 'line' }], point_labels: 'always' }, data: { series: [{ name: 'deploys', points: [{ x: 'Mon', y: 1_234_567 }, { x: 'Tue', y: 2_345_678 }, { x: 'Wed', y: 3_456_789 }] }] } }} />);
+    const labels = labelsOf(container).sort((a, b) => a.x - b.x);
+    expect(labels.map((label) => label.text)).toEqual(['1,234,567', '2,345,678', '3,456,789']);
+    const surface = container.querySelector('.recharts-surface')!;
+    expect(endsOf(labels[0])[0]).toBeGreaterThanOrEqual(0);
+    expect(endsOf(labels[2])[1]).toBeLessThanOrEqual(Number(surface.getAttribute('width')));
+  });
+
+  it('writes the total of a stacked area over the top of its stack, and no value of the areas under it', () => {
+    const data: CartesianData = {
+      series: [
+        { name: 'web', points: [{ x: 'Mon', y: 12 }, { x: 'Tue', y: 9 }, { x: 'Wed', y: 7 }] },
+        { name: 'api', points: [{ x: 'Mon', y: 3 }, { x: 'Tue', y: null }, { x: 'Wed', y: 1 }] },
+      ],
+    };
+    const series = data.series.map((one) => ({ name: one.name!, type: 'area' as const, stack_group: 'all' }));
+    const { container } = render(<CartesianChart payload={{ render: { series, point_labels: 'always' }, data }} />);
+    expect(labelsOf(container).sort((a, b) => a.x - b.x).map((label) => label.text)).toEqual(['15', '9', '8']);
+  });
+});

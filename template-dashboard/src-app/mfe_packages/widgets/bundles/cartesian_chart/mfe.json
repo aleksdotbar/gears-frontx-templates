@@ -304,6 +304,14 @@
               "default": "segments",
               "description": "What a value label of a stacked bar shows: segments, each segment's value at its end; total, one label per stack, the sum of the delivered values of its bars at that x, at the end of the stack. A bar outside any stack writes its own value either way, and value_labels decides whether labels show. Without it, segments."
             },
+            "point_labels": {
+              "enum": [
+                "always",
+                "never"
+              ],
+              "default": "never",
+              "description": "Values written over the points of the line and area series, formatted by value_format: always or never. A stacked area writes the total of its stack over the top of the stack, and the areas under it write none. Labels that would touch the next one thin out to every 2nd, 3rd... point from the first, and a label at an edge of the plot ends at that edge. Without it, never."
+            },
             "max_bar_width": {
               "type": "integer",
               "minimum": 1,
