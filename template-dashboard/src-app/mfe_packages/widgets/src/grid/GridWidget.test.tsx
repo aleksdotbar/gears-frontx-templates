@@ -110,6 +110,18 @@ describe('GridWidget', () => {
     await vi.waitFor(() => expect(firstCells()).toEqual(['32', '31']));
   });
 
+  it('shows the text of a value shown as text, and sorts it by its value', async () => {
+    const user = userEvent.setup();
+    const dates = { columns: [{ key: 'day', title: 'Day' }] };
+    const day = (text: string, value: string): GridValue => ({ text, value });
+    render(<GridWidget payload={{ render: dates, data: { rows: [[day('2 Oct 2026', '2026-10-02')], [day('15 Sep 2026', '2026-09-15')], [day('1 Aug 2026', '2026-08-01')]] } }} />);
+    await vi.waitFor(() => expect(firstCells()).toEqual(['2 Oct 2026', '15 Sep 2026', '1 Aug 2026']));
+    await user.click(screen.getAllByRole('button', { name: /sorting of 'Day'/ })[0]);
+    await vi.waitFor(() => expect(firstCells()).toEqual(['2 Oct 2026', '15 Sep 2026', '1 Aug 2026']));
+    await user.click(screen.getAllByRole('button', { name: /sorting of 'Day'/ })[0]);
+    await vi.waitFor(() => expect(firstCells()).toEqual(['1 Aug 2026', '15 Sep 2026', '2 Oct 2026']));
+  });
+
   it('pages the same rows by the new sizes when its page sizes change', async () => {
     const rows = { rows: [['r1'], ['r2'], ['r3'], ['r4']] };
     const { rerender } = render(<GridWidget payload={{ render: { columns: [{ key: 'n', title: 'N' }], page_sizes: [2, 4] }, data: rows }} />);
