@@ -1,5 +1,5 @@
 import { Area, Bar, CartesianGrid, ComposedChart, LabelList, Line, ReferenceLine, Scatter, ScatterChart, XAxis, YAxis, ZAxis, getNiceTickValues, usePlotArea, useYAxisScale, type LabelProps } from 'recharts';
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@gears-frontx/ui-kit';
+import { ChartContainer, ChartTooltip, type ChartConfig } from '@gears-frontx/ui-kit';
 import type { PickedMark, RenderWidgetPayload } from '@gears-frontx/frontx-dashboard-root/contract';
 
 import { formatShare, formatValue, textOf, nonFiniteProblemOf } from '../format';
@@ -10,6 +10,7 @@ import { DEFAULT_WIDGET_TEXTS, ValuesText, WidgetCannotBeShown, WidgetEmpty, typ
 import type { CartesianData, CartesianRender, CartesianSeriesOption, ReferenceLineOption } from '../types';
 import styles from '../widgets.module.css';
 import { ChartShell, KeyboardPick } from './ChartShell';
+import { PlotTooltipContent } from './tooltip';
 import { FILL, pickIndexOf, TICK, TICK_CHAR_WIDTH, TICK_TEXT_HEIGHT } from './chrome';
 import type { ValuesTable } from './DataView';
 import { isCompact, isLaidOut, useElementSize } from './size';
@@ -657,7 +658,7 @@ export function CartesianChart({
                     // A labelled point names itself over its values.
                     const pointLabel = (props.payload?.[0]?.payload as { label?: unknown } | undefined)?.label;
                     return (
-                      <ChartTooltipContent
+                      <PlotTooltipContent
                         {...props}
                         hideLabel={typeof pointLabel !== 'string'}
                         labelFormatter={() => pointLabel as string}
@@ -976,7 +977,7 @@ export function CartesianChart({
               ))}
               <ChartTooltip
                 content={(props) => (
-                  <ChartTooltipContent
+                  <PlotTooltipContent
                     {...props}
                     // Only the series delivered at the hovered x: a drawn-only value between a line's own points is never shown.
                     // An entry's name is its dataKey (`s<i>`), the Recharts fallback for an item without a `name`.
