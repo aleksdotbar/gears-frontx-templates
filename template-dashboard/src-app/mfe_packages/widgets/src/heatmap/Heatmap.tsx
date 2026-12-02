@@ -1,6 +1,6 @@
 import { Fragment, useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Text } from '@gears-frontx/ui-kit';
-import type { RenderWidgetPayload } from '@gears-frontx/frontx-dashboard-root/contract';
+import type { PickedMark, RenderWidgetPayload } from '@gears-frontx/frontx-dashboard-root/contract';
 
 import { formatValue, textOf, nonFiniteProblemOf } from '../format';
 import { DEFAULT_WIDGET_TEXTS, ValuesText, WidgetCannotBeShown, WidgetEmpty, type WidgetTexts } from '../states';
@@ -132,14 +132,18 @@ export function Heatmap({
   texts = DEFAULT_WIDGET_TEXTS,
   label: labelProp,
   container,
+  pick: sendPick,
 }: {
   payload: RenderWidgetPayload<HeatmapRender, HeatmapData>;
   locale?: string;
   texts?: WidgetTexts;
   label?: string;
   container?: HTMLElement | ShadowRoot | null;
+  /** Sends a picked mark to the host; used only when `drill_down` is `host`. */
+  pick?: (mark: PickedMark) => void;
 }) {
   const { render, data, value_format } = payload;
+  const pick = render.drill_down === 'host' ? sendPick : undefined;
   const label = labelProp ?? payload.title ?? texts.chart;
   // Calendar mode measures its box as it is laid out: whether it scrolls sideways, and which values fit their tiles.
   const [calendarBox, setCalendarBox] = useState<HTMLDivElement | null>(null);
@@ -416,9 +420,10 @@ export function Heatmap({
 
   return (
     <div className={styles.heat} role="figure" aria-label={label}>
-      {render.drill_down === true ? (
+      {render.drill_down === true || pick ? (
         <ChartShell
-          drillDown
+          drillDown={render.drill_down === true}
+          pick={pick}
           table={table}
           label={texts.dataOf(label)}
           texts={texts}

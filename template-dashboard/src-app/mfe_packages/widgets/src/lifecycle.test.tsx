@@ -1,6 +1,6 @@
 import { act } from '@testing-library/react';
 import type { ActionHandler, ChildMfeBridge } from '@gears-frontx/mfes';
-import { LANGUAGE_PROPERTY_ID, RENDER_WIDGET_ACTION_ID, THEME_PROPERTY_ID } from '@gears-frontx/frontx-dashboard-root/contract';
+import { LANGUAGE_PROPERTY_ID, PICK_MARK_ACTION_ID, RENDER_WIDGET_ACTION_ID, THEME_PROPERTY_ID } from '@gears-frontx/frontx-dashboard-root/contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Popover, PopoverContent, PopoverTrigger } from '@gears-frontx/ui-kit';
 
@@ -247,6 +247,37 @@ describe('kit overlays', () => {
     expect(widgetRoot?.lastElementChild).toBe(layer);
     expect(document.body.textContent).not.toContain('Popup text');
     expect(host.textContent).toBe('');
+    await act(async () => lifecycle.unmount(shadow));
+  });
+});
+
+describe('the host pick', () => {
+  it('sends a picked mark to its domain as pick_mark, naming its extension', async () => {
+    const chains: unknown[] = [];
+    let picked: ((mark: { row: number; values: (string | number | null)[] }) => void) | undefined;
+    const lifecycle = createWidgetLifecycle((_payload, context) => {
+      picked = context.pick;
+      return <output>drawn</output>;
+    });
+    const { shadow } = mountPoint();
+    const { child, send } = bridge();
+    Object.assign(child, {
+      extDomainId: 'gts.frontx.mfes.ext.domain.v1~frontx.dashboard.mfe.widgets.v1',
+      extensionId: 'gts.frontx.mfes.ext.extension.v1~frontx.dashboard.mfe.widget_ext.v1~0f0e0d0c-0b0a-4908-8706-050403020100',
+      executeActionsChain: (chain: unknown) => chains.push(chain),
+    });
+    await act(async () => lifecycle.mount(shadow, child));
+    await send({ render: {} });
+    picked?.({ row: 2, values: ['Wed', 4] });
+    expect(chains).toEqual([
+      {
+        action: {
+          type: PICK_MARK_ACTION_ID,
+          target: 'gts.frontx.mfes.ext.domain.v1~frontx.dashboard.mfe.widgets.v1',
+          payload: { subject: 'gts.frontx.mfes.ext.extension.v1~frontx.dashboard.mfe.widget_ext.v1~0f0e0d0c-0b0a-4908-8706-050403020100', mark: { row: 2, values: ['Wed', 4] } },
+        },
+      },
+    ]);
     await act(async () => lifecycle.unmount(shadow));
   });
 });
