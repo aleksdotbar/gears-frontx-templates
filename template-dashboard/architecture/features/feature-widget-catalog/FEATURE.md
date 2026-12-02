@@ -1266,6 +1266,16 @@ One `entry_mf` instance per widget type, each in its own widget bundle (`widgets
                   }
                 },
                 {
+                  "type": "object",
+                  "required": ["text", "value"],
+                  "additionalProperties": false,
+                  "description": "A value shown as text: the cell shows text, which the search matches, and a sort orders the cell by value, as it orders a string or a number. A date written in words, such as 15 Sep 2026 with the value 2026-09-15, so sorts by its date.",
+                  "properties": {
+                    "text": { "type": "string" },
+                    "value": { "type": ["string", "number"] }
+                  }
+                },
+                {
                   "type": "array",
                   "maxItems": 60,
                   "description": "A sparkline: one point per step, a null point being a gap. Allowed in a sparkline column only: in any other column it fails the grid's own check.",
@@ -1292,6 +1302,7 @@ One `entry_mf` instance per widget type, each in its own widget bundle (`widgets
 - Data schema change: the grid data type's row item takes a list (`{ "type": "array", "maxItems": 60, "items": { "type": ["number", "null"] } }`) besides text, a number, null and a link, for sparkline columns. A list of more than 60 points fails data validation; a list in any other column fails the grid's own check.
 - Search: with `search` true, a search box named by the widget texts ("Search the table") stands above the grid, reachable by Tab with the kit's visible focus ring. Typing keeps the rows whose shown text contains the typed text (spaces at its ends ignored), ignoring case, in any column: formatted numbers, badge text, progress percents and link text; sparklines are not searched. Each new query keeps the sort and shows the first page, client-side, sending no request. A search that keeps no row shows the widget text "No rows match the search". Without `search`, no box shows. When the rows are only part of the full result (see Partial result), the box is named "Search only the rows shown" instead.
 - Links: a value `{text, href}` goes through the shared link rule of the widgets (see Cross-type rules): `https`, `http`, `mailto` and a path from the site root (`/x`, not `//x`) show as a link with its `text`; any other target shows `text` as plain text with one console line naming only the kind of target. A link to another origin opens in a new tab with `rel="noopener noreferrer"` and says so in its accessible name; any other link opens in the same tab. A link sorts by its text. A link value in a badge column shows its text as a badge, with no link.
+- Values shown as text: a value `{text, value}` shows `text`, which the search matches, and a sort orders the cell by `value` (a string or a number) by the rule of the grid sort, so a date written in words sorts by its date. A badge column still sorts by the text its badge shows.
 - Column widths: with `column_widths` `shared` (the default), the ui-kit DataGrid uses its fixed table layout: the columns share the grid's width, a column's `width` is its track, and a long value wraps. With `content`, the DataGrid uses its auto table layout with the kit's own table floor (`max-content`): each column is as wide as its widest value or its title, every value stays on one line, and a grid wider than its cell scrolls sideways inside it. A column `width` is then the column's least width.
 - Paging: the grid always shows one page. The viewer pages and changes the page size client-side, sending no request. The pager shows the position and the total. When every delivered row fits the smallest page size, the grid shows no pager, because each page size then shows all rows on one page. When the rows do not fit it, the pager stays, also on a larger page size that shows all rows, so the viewer can go back to a smaller one.
 - Partial result: data may give `total_rows`, the row count of the full result, when `rows` holds only its first rows. A count above the number of rows adds a note in the grid's toolbar, after the search box: "Showing 500 of 650 rows", with both counts formatted for the host language. The note is text in the kit's muted tone before the table, so assistive technology reads it. It stays in view through a search. The grid itself never cuts rows: the 500-row cap stays. Without `total_rows`, with null, or with a count equal to the number of rows, the grid shows no note and draws as before.
