@@ -1709,6 +1709,39 @@ describe('variables from the host', () => {
       button.click();
       await waitFor(() => expect(picks).toEqual([{ dashboardId: VARIABLES_ID, widgetId: CELLS[3].widget.id, role: 'cell', mark }]));
     }, 15_000);
+
+    it('hands the host the answer a chart whose drill_down is host drew its picked mark from', async () => {
+      const mark = { row: 0, values: ['Mon', 3] };
+      const pickingEntry = (): MfeEntryLifecycle => ({
+        mount(container, bridge) {
+          const button = document.createElement('button');
+          button.textContent = 'Pick';
+          button.onclick = () => bridge.executeActionsChain({ action: { type: PICK_MARK_ACTION_ID, target: bridge.extDomainId, payload: { subject: bridge.extensionId, mark } } });
+          container.appendChild(button);
+          bridge.registerActionHandler(RENDER_WIDGET_ACTION_ID, ActionHandler.fromFunction(async () => undefined));
+        },
+        unmount() {},
+      });
+      const chartId = CELLS[3].widget.id.replace('.metric_card.', '.cartesian_chart.');
+      const picked = { ...CELLS[3], widget: { ...CELLS[3].widget, id: chartId, render: { drill_down: 'host' }, data: { ...CELLS[3].widget.data, transform: "{'series': []}" } } };
+      const { host } = countingHost(fileOf(undefined, [picked]));
+      const picks: MarkPick[] = [];
+      const root = new DashboardRoot({ host, entries: { ...entries, [`${ENTRY}cartesian_chart.v1`]: pickingEntry }, origin: 'http://localhost' });
+      const { container } = render(<Dashboard root={root} dashboardId={VARIABLES_ID} theme="light" language="en" onMarkPick={(pick) => picks.push(pick)} />);
+      const button = await waitFor(
+        () => {
+          const shown = container.querySelector('[data-widget-extension]')?.shadowRoot?.querySelector('button');
+          expect(shown).toBeTruthy();
+          return shown!;
+        },
+        { timeout: 5000 },
+      );
+      // The answer is kept once the data is delivered, so the pick waits for the render_widget that carries it.
+      await settle();
+      button.click();
+      await waitFor(() => expect(picks).toEqual([{ dashboardId: VARIABLES_ID, widgetId: chartId, role: 'cell', mark, answer: { value: null } }]));
+      expect(Object.hasOwn(picks[0], 'answer')).toBe(true);
+    }, 15_000);
   });
 
   describe('a frameless cell', () => {
