@@ -31,6 +31,8 @@ const VALUE_TICK_GAP = 8;
 const VALUE_LABEL_HEIGHT = 12;
 const END_LABEL_HEIGHT = 12;
 const VALUE_LABEL_OFFSET = 4;
+// The least room between two value labels side by side, so neither touches the other.
+const VALUE_LABEL_GAP = 4;
 // The room an axis title takes beside its ticks: one micro text line with a gap.
 const AXIS_TITLE = 16;
 const DAY = 86_400_000;
@@ -805,6 +807,22 @@ export function CartesianChart({
   // Tick labels: `every` labels each category and thins out to every 2nd, 3rd... when a category is narrower than a label needs.
   // Only a category axis has a tick per row; a value or time axis draws its own few number ticks, which minTickGap keeps apart.
   const slot = rows.length > 0 ? (horizontal ? plotHeight : plotWidth) / rows.length : 0;
+  // Value labels thin out as `every` thins the ticks: to every 2nd, 3rd... category where a label would touch the next
+  // one, judged by the longest value. Bars side by side keep their values only while a value fits its bar's slot, as no
+  // thinning of the categories parts the bars of one category.
+  const valueKeyOf = (index: number) => (stackTotals && stackOf(index) !== undefined ? `t${index}` : `v${index}`);
+  const longestValue = rows.reduce(
+    (most, row) =>
+      data.series.reduce((longer, series, index) => {
+        const value = row[valueKeyOf(index)];
+        return typeOf(series.name) === 'bar' && typeof value === 'number' ? Math.max(longer, formatSeries(index)(value).length) : longer;
+      }, most),
+    0,
+  );
+  const valueRoom = (horizontal ? VALUE_LABEL_HEIGHT : longestValue * LABEL_CHAR_WIDTH) + VALUE_LABEL_GAP;
+  const valuesFit = barSlots <= 1 || valueRoom <= barWidth;
+  const valueStep = barSlots <= 1 && slot > 0 ? Math.max(1, Math.ceil(valueRoom / slot)) : 1;
+  const writesValue = (row: number) => showValues && valuesFit && row % valueStep === 0;
   // A category label longer than its room is cut with an ellipsis: a horizontal chart's room is its category column, a
   // level label's its band less the gap between labels, a turned label's a third of the chart's height.
   // The column and the third of the height are bounds, so a cut never grows past them to tell two names apart.
@@ -838,7 +856,7 @@ export function CartesianChart({
   // The tops of the value labels at a row, where an end label there must not be drawn: a stacked bar's label sits at its stack's running total.
   // The drawn value counts: under a percent stack, a bar stands at its share.
   const labelledTops = (rowIndex: number): LabelledTop[] => {
-    if (!showValues) return [];
+    if (!writesValue(rowIndex)) return [];
     const row = rows[rowIndex];
     const totals = new Map<string, number>();
     return data.series.flatMap((series, index) => {
@@ -1064,7 +1082,7 @@ export function CartesianChart({
                         {/* The label shows the delivered value, also where the bar stands at its share of a percent stack. */}
                         {showValues ? (
                           <LabelList
-                            dataKey={stackTotals && stackOf(index) !== undefined ? `t${index}` : `v${index}`}
+                            valueAccessor={(entry: { payload?: Row }, row: number) => (writesValue(row) ? entry.payload?.[valueKeyOf(index)] : undefined)}
                             position={horizontal ? 'right' : 'top'}
                             offset={4}
                             className={styles.valueLabel}

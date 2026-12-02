@@ -794,6 +794,52 @@ describe('cartesian_chart stack totals', () => {
     const { container } = render(<CartesianChart payload={{ render: { series: stacked(), value_labels: 'never', stack_labels: 'total' }, data: RUNS }} />);
     expect(labelsOf(container)).toEqual([]);
   });
+
+  // About the width of one character of a value label, at the micro text size.
+  const CHARACTER = 6;
+
+  it.each<[string, CartesianRender['value_labels']]>([
+    ['always', 'always'],
+    ['auto', 'auto'],
+  ])('thins the totals of 45 narrow stacks under %s to every 2nd, 3rd... stack, so no two labels touch', (_case, value_labels) => {
+    const days = Array.from({ length: 45 }, (_, index) => `d${index}`);
+    const data: CartesianData = {
+      series: [
+        { name: 'passed', points: days.map((x, index) => ({ x, y: 1000 + index * 20 })) },
+        { name: 'failed', points: days.map((x) => ({ x, y: 800 })) },
+      ],
+    };
+    const series = data.series.map((one) => ({ name: one.name!, type: 'bar' as const, stack_group: 'runs' }));
+    const { container } = render(<CartesianChart payload={{ render: { series, value_labels, stack_labels: 'total', max_bar_width: 40 }, data }} />);
+    const labels = labelsOf(container).sort((a, b) => a.x - b.x);
+    if (value_labels === 'auto') {
+      // A stack this narrow is too thin for a value under auto, as before.
+      expect(labels).toEqual([]);
+      return;
+    }
+    expect(labels.length).toBeGreaterThan(1);
+    expect(labels.length).toBeLessThan(45);
+    // The first stack keeps its label, as the first tick does, and the labels stand at one regular step.
+    expect(labels[0].text).toBe('1,800');
+    const steps = labels.slice(1).map((label, index) => label.x - labels[index].x);
+    for (const step of steps) expect(step).toBeCloseTo(steps[0], 0);
+    for (const [index, step] of steps.entries()) {
+      const room = ((labels[index].text?.length ?? 0) + (labels[index + 1].text?.length ?? 0)) * (CHARACTER / 2);
+      expect(step, `labels ${index} and ${index + 1} touch`).toBeGreaterThan(room);
+    }
+  });
+
+  it('writes no value over bars side by side whose values do not fit their bars, as thinning the categories cannot part them', () => {
+    const days = Array.from({ length: 12 }, (_, index) => `d${index}`);
+    const data: CartesianData = {
+      series: [
+        { name: 'web', points: days.map((x) => ({ x, y: 12_345_678 })) },
+        { name: 'api', points: days.map((x) => ({ x, y: 23_456_789 })) },
+      ],
+    };
+    const { container } = render(<CartesianChart payload={{ render: { series: [{ name: 'web', type: 'bar' }, { name: 'api', type: 'bar' }], value_labels: 'always' }, data }} />);
+    expect(labelsOf(container)).toEqual([]);
+  });
 });
 
 describe('cartesian_chart max_bar_width', () => {
