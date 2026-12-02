@@ -73,6 +73,17 @@
   font-size: var(--text-micro-size);
 }
 
+/* A pie slice's value or share on the slice: body text contrast, with a card halo over any slice colour. */
+.pieSliceLabel {
+  fill: var(--foreground);
+  paint-order: stroke;
+  stroke: var(--card);
+  stroke-linejoin: round;
+  stroke-width: 3px;
+  font-size: var(--text-micro-size);
+  font-variant-numeric: tabular-nums;
+}
+
 /* An axis title from x_axis.label, y_axis.label or y_axis_secondary.label, in the tick colour. */
 .axisTitle {
   fill: var(--muted-foreground);

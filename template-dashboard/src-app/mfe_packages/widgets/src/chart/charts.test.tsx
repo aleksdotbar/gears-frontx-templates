@@ -561,6 +561,23 @@ describe('pie_chart', () => {
     expect(rows.map((row) => row.textContent)).toEqual(['LabelValue', 'North25%', 'South0%', '']);
   });
 
+  it('writes no slice label without slice_labels, as before', () => {
+    for (const render_ of [{}, { slice_labels: 'none' as const }]) {
+      const { container, unmount } = render(<PieChart payload={{ render: render_, data: { slices: [{ label: 'North', value: 70 }, { label: 'South', value: 30 }] } }} />);
+      expect(container.querySelectorAll('text[class*="pieSliceLabel"]')).toHaveLength(0);
+      unmount();
+    }
+  });
+
+  it.each([
+    ['share', ['70%', '25%']],
+    ['value', ['70', '25']],
+  ] as const)('writes the %s of each slice on the slice, and none on a slice too small for it', (slice_labels, expected) => {
+    const slices = [{ label: 'North', value: 70 }, { label: 'South', value: 25 }, { label: 'East', value: 4.5 }, { label: 'West', value: 0.5 }];
+    const { container } = render(<PieChart payload={{ render: { slice_labels }, data: { slices } }} />);
+    expect([...container.querySelectorAll('text[class*="pieSliceLabel"]')].map((text) => text.textContent)).toEqual(expected);
+  });
+
   it('opens the data view with the clicked segment\'s row picked', async () => {
     const user = userEvent.setup();
     const { container } = render(<PieChart payload={{ render: { drill_down: true }, data: { slices: [{ label: 'North', value: 3 }, { label: 'South', value: 1 }] } }} label="Share" />);

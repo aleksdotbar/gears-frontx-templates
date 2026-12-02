@@ -1551,7 +1551,8 @@ One `entry_mf` instance per widget type, each in its own widget bundle (`widgets
         "legend_position": { "enum": ["top", "right", "bottom", "left", "none"], "default": "bottom", "description": "none hides the legend. Without it, bottom." },
         "drill_down": { "type": "boolean", "default": false, "description": "Whether the chart offers its data view and opens it from a click on a segment. Without it, false." },
         "center": { "enum": ["none", "total"], "default": "none", "description": "total writes the sum of the slice values, formatted by value_format, in the middle of a donut; it needs a radius of two items with an inner radius above 0 (a cross-check the widget runs, cpt-frontx-dashboard-algo-widget-catalog-card-checks). Without it, none." },
-        "center_label": { "type": "string", "description": "Optional short caption under the total. Allowed with center total only (a cross-check the widget runs)." }
+        "center_label": { "type": "string", "description": "Optional short caption under the total. Allowed with center total only (a cross-check the widget runs)." },
+        "slice_labels": { "enum": ["none", "value", "share"], "default": "none", "description": "What a slice writes on itself, at the middle of its ring: value, its delivered value formatted by value_format; share, its share of the sum as a percent; none. A slice whose text does not fit it there writes nothing, and the tooltip, the legend and the text alternative still name it. Without it, none." }
       }
     }
   ],
