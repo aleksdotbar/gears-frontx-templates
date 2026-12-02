@@ -230,6 +230,7 @@ describe('the render_widget action', () => {
     ['decimals on a duration', { value_format: { value_type: 'duration', unit: 's', decimals: 1 } }],
     ['a compound duration', { value_format: { value_type: 'duration', unit: 'h', compound: true } }],
     ['decimals on a duration that is not compound', { value_format: { value_type: 'duration', unit: 'h', compound: false, decimals: 1 } }],
+    ['a compound duration from hours', { value_format: { value_type: 'duration', unit: 'h', compound: true, compound_from: 'h' } }],
     ['an empty_text', { empty_text: 'Nothing in this window. Try a wider range.' }],
     ['a title', { title: 'Open pull requests' }],
   ])('accepts a payload with %s', (_name, extra) => {
@@ -254,6 +255,8 @@ describe('the render_widget action', () => {
     ['compound false on a percent', { value_type: 'percent', compound: false }, '/payload/value_format'],
     ['decimals on a compound duration', { value_type: 'duration', unit: 'h', compound: true, decimals: 1 }, '/payload/value_format'],
     ['a compound that is not a boolean', { value_type: 'duration', unit: 'h', compound: 'yes' }, '/payload/value_format/compound'],
+    ['compound_from on a duration that is not compound', { value_type: 'duration', unit: 'h', compound_from: 'h' }, '/payload/value_format'],
+    ['compound_from outside its units', { value_type: 'duration', unit: 'h', compound: true, compound_from: 'ms' }, '/payload/value_format/compound_from'],
   ])('rejects a value_format with %s', (_name, valueFormat, path) => {
     let paths: string[] = [];
     try {

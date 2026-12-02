@@ -94,6 +94,27 @@ describe('formatValue', () => {
     expect(formatValue(52, { value_type: 'duration', unit: 'h', compound: false }, 'en')).toBe(fiftyTwoHours);
   });
 
+  it.each<[number, 'd' | 'h' | 'min' | 's', 'd' | 'h' | 'min' | 's', string]>([
+    [16_078.517, 'h', 'h', '16,078h 31m'],
+    [52, 'h', 'h', '52h'],
+    [52.4, 'h', 'h', '52h 24m'],
+    [23.996, 'h', 'h', '24h'],
+    [0.5, 'h', 'h', '30m'],
+    [0.2525, 'h', 'h', '15m'],
+    [0.0149, 'h', 'h', '1m'],
+    [0.004, 'h', 'h', '0m'],
+    [0, 'h', 'h', '0m'],
+    [-52.4, 'h', 'h', '-52h 24m'],
+    [-0.5, 'h', 'h', '-30m'],
+    [3000, 'min', 'h', '50h'],
+    [1.5, 'd', 'h', '36h'],
+    [200, 'min', 'min', '200m'],
+    [1234.5, 'd', 'd', '1,234d 12h'],
+    [0.01, 'd', 'd', '0h'],
+  ])('writes %d %s from %s as only that part and the next, rounded to the next: %s', (value, unit, from, text) => {
+    expect(formatValue(value, { value_type: 'duration', unit, compound: true, compound_from: from }, 'en')).toBe(text);
+  });
+
   it('writes a compound duration whose milliseconds overflow in its own unit', () => {
     expect(formatValue(1e305, { value_type: 'duration', unit: 'd', compound: true }, 'en')).toBe(formatValue(1e305, { value_type: 'duration', unit: 'd' }, 'en'));
   });
