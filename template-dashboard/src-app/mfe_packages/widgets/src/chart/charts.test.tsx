@@ -1484,8 +1484,33 @@ describe('treemap_chart', () => {
   it('names every tile and its value whatever the tile shows, and colours it by its palette place', () => {
     const { container } = draw(ITEMS);
     expect(tiles(container).map((tile) => tile.getAttribute('aria-label'))).toEqual(['payments-api: 420', 'web-console: 260', 'mobile-app: 140']);
-    expect(tiles(container).map((tile) => tile.getAttribute('title'))).toEqual(['payments-api: 420', 'web-console: 260', 'mobile-app: 140']);
     expect(tiles(container).map((tile) => tile.style.getPropertyValue('--tile'))).toEqual(['var(--chart-5)', 'var(--chart-4)', 'var(--chart-2)']);
+  });
+
+  it('names a tile in a tooltip on hover and on keyboard focus: its group, its label and its value, in that order', async () => {
+    const user = userEvent.setup();
+    const { container } = draw([
+      { label: 'payments-api', value: 990, group: 'Web' },
+      { label: 'tiny-tool', value: 10, group: 'Data' },
+    ], {}, { value_format: { value_type: 'number', unit_label: 'commits' } });
+    const small = tiles(container).find((tile) => tile.getAttribute('aria-label')?.startsWith('tiny-tool'))!;
+    // The tile is too small for its label, so only the tooltip names it; no browser title shows a second one.
+    expect(small.textContent).toBe('');
+    expect(small.hasAttribute('title')).toBe(false);
+    const tooltip = () => document.body.querySelector<HTMLElement>('[class*="treemapTooltip"]');
+    const partsOf = (element: HTMLElement) => [...element.querySelectorAll('[data-part]')].map((part) => [part.getAttribute('data-part'), part.textContent]);
+
+    await user.hover(small);
+    await waitFor(() => expect(tooltip()).not.toBeNull());
+    expect(partsOf(tooltip()!)).toEqual([['group', 'Data'], ['label', 'tiny-tool'], ['value', '10\u00a0commits']]);
+    await user.unhover(small);
+    await waitFor(() => expect(tooltip()).toBeNull());
+
+    // Tab reaches each tile in turn, and a focused tile shows its tooltip too.
+    await user.tab();
+    await user.tab();
+    expect(document.activeElement).toBe(small);
+    await waitFor(() => expect(partsOf(tooltip()!)).toEqual([['group', 'Data'], ['label', 'tiny-tool'], ['value', '10\u00a0commits']]));
   });
 
   it('formats the values with value_format, in the tiles and the text alternative', () => {
@@ -1571,7 +1596,7 @@ describe('treemap_chart', () => {
       expect(inside.length).toBeGreaterThan(0);
       expect(new Set(inside.map((tile) => tile.style.getPropertyValue('--tile')))).toEqual(new Set([face.style.getPropertyValue('--tile')]));
     }
-    expect(tiles(container).map((tile) => tile.getAttribute('title'))).toEqual(['a: 4, Web', 'c: 2, Web', 'b: 3, Other', 'd: 1, Data']);
+    expect(tiles(container).map((tile) => tile.getAttribute('aria-label'))).toEqual(['a: 4, Web', 'c: 2, Web', 'b: 3, Other', 'd: 1, Data']);
     expect(tiles(container).map((tile) => tile.getAttribute('data-share'))).toEqual(['40', '20', '30', '10']);
   });
 
@@ -1583,7 +1608,7 @@ describe('treemap_chart', () => {
     ]);
     expect(heads(container).map((head) => head.textContent)).toEqual(['Web']);
     expect(faces(container)).toHaveLength(2);
-    expect(tiles(container).at(0)?.getAttribute('title')).toBe('a: 1, A group with a long name');
+    expect(tiles(container).at(0)?.getAttribute('aria-label')).toBe('a: 1, A group with a long name');
   });
 
   it('writes the label and value of a tile where they fit by value_labels, and hides what does not', () => {
@@ -1599,7 +1624,7 @@ describe('treemap_chart', () => {
     expect(tiles(container).map((tile) => tile.querySelector('[class*="treemapLabel"]')?.textContent ?? null)).toEqual(['Long label here', 'x']);
     expect(tiles(container).map((tile) => tile.querySelector('[class*="treemapValue"]')?.textContent ?? null)).toEqual(['3', null]);
     // The tooltip and the text alternative keep both anyway.
-    expect(tiles(container).at(0)?.getAttribute('title')).toBe('Long label here: 3');
+    expect(tiles(container).at(0)?.getAttribute('aria-label')).toBe('Long label here: 3');
     expect(rowsOf().slice(1)).toEqual([
       ['Long label here', '3'],
       ['x', '1'],
@@ -1643,7 +1668,7 @@ describe('treemap_chart', () => {
       { show_share: true },
     );
     expect(tiles(container).map((tile) => tile.querySelector('[class*="treemapShare"]')?.textContent)).toEqual(['75%', '25%']);
-    expect(tiles(container).map((tile) => tile.getAttribute('title'))).toEqual(['a: 3, 75% of the total', 'b: 1, 25% of the total']);
+    expect(tiles(container).map((tile) => tile.getAttribute('aria-label'))).toEqual(['a: 3, 75% of the total', 'b: 1, 25% of the total']);
     cleanup();
     // Without show_share no share is written anywhere, and the text alternative has no share column.
     expect(draw([{ label: 'a', value: 3, group: null }, { label: 'b', value: 1, group: null }]).container.querySelectorAll('[class*="treemapShare"]')).toHaveLength(0);
@@ -1722,7 +1747,7 @@ describe('treemap_chart', () => {
     // the styles to cut; both values fit under their labels.
     expect(tiles(container).map((tile) => tile.querySelector('[class*="treemapLabel"]')?.textContent ?? null)).toEqual(['A long repository name here', 'b']);
     expect(tiles(container).map((tile) => tile.querySelector('[class*="treemapValue"]')?.textContent ?? null)).toEqual(['3', '1']);
-    expect(tiles(container).at(0)?.getAttribute('title')).toBe('A long repository name here: 3');
+    expect(tiles(container).at(0)?.getAttribute('aria-label')).toBe('A long repository name here: 3');
     expect(rowsOf().slice(1).map((row) => row[0])).toEqual(['A long repository name here', 'b']);
   });
 
@@ -1735,7 +1760,7 @@ describe('treemap_chart', () => {
     cleanup();
     expect(label([{ label: 'a', value: 4, group: null }, { label: 'billing', value: 1, group: null }])).toEqual(['a', null]);
     expect(tiles(document.body).at(1)?.querySelector('[class*="treemapValue"]')).toBeNull();
-    expect(tiles(document.body).at(1)?.getAttribute('title')).toBe('billing: 1');
+    expect(tiles(document.body).at(1)?.getAttribute('aria-label')).toBe('billing: 1');
   });
 
   it('is a figure named by its label, with a text alternative of every item, formatted by value_format', () => {
@@ -1762,7 +1787,7 @@ describe('treemap_chart', () => {
     );
     expect(within(alternative('Diagramm')).getAllByRole('columnheader', { hidden: true }).map((cell) => cell.textContent)).toEqual(['Label', 'Gruppe', 'Value', 'Anteil']);
     expect(heads(container).map((head) => head.textContent)).toEqual(['Rest · 3 75%', 'Web · 1 25%']);
-    expect(tiles(container).at(0)?.getAttribute('title')).toBe('a: 3, Rest, 75% von der Gesamtzeit');
+    expect(tiles(container).at(0)?.getAttribute('aria-label')).toBe('a: 3, Rest, 75% von der Gesamtzeit');
   });
 
   it('opens the data view from the button and from a tile with drill_down', async () => {
