@@ -622,6 +622,7 @@ describe('registration order under reference lookup', () => {
     it.each([
       ['a widget title', { widget: note('2b3c4d5e-0000-4000-8000-000000000003', { title: 'Section' }) }, ['cell'], 'a widget title'],
       ['a widget description', { widget: note('2b3c4d5e-0000-4000-8000-000000000004', { description: 'Line' }) }, ['cell'], 'a widget description'],
+      ['a widget subtitle', { widget: note('2b3c4d5e-0000-4000-8000-000000000010', { subtitle: 'Line' }) }, ['cell'], 'a widget subtitle'],
       [
         'a larger view',
         { widget: note('2b3c4d5e-0000-4000-8000-000000000005'), larger_view: note('2b3c4d5e-0000-4000-8000-000000000006') },
@@ -666,15 +667,6 @@ describe('registration order under reference lookup', () => {
       const result = registerDashboard(loaded().types, dashboardOf([{ size: 'large', frame: 'none', widget: note('2b3c4d5e-0000-4000-8000-00000000000a', { title: 'T' }) }]));
       expect(result.ok).toBe(false);
     });
-  });
-
-  it.each([
-    ['badge', true],
-    ['subtitle', true],
-    ['inline', false],
-  ])('loads a cell whose description_style is %s only when it is badge or subtitle', (style, ok) => {
-    const result = registerDashboard(loaded().types, dashboardOf([{ size: 'small', description_style: style, widget: pie('1a2b3c4d-0000-4000-8000-00000000000b', { description: 'Line' }) }]));
-    expect(result.ok, `should ${ok ? 'load' : 'fail'}: ${style}`).toBe(ok);
   });
 
   it('fails the dashboard for a cell that breaks the layout schema', () => {

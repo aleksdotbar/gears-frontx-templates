@@ -215,7 +215,7 @@ classDiagram
       layout.cells[]
     }
     class Cell {
-      size, height?, frame?, description_style?
+      size, height?, frame?
       widget: Widget
       larger_view?: Widget
     }
@@ -223,6 +223,7 @@ classDiagram
       <<abstract type>>
       id: widget type chain ~ uuid
       title?
+      subtitle?
       render
       trait entry
     }
@@ -281,7 +282,7 @@ classDiagram
 | Stamped render | `<render type>~<UUIDv5(namespace, widget id \| role \| render)>`: a widget's `render` with the `id` the root stamps, one per widget and role, registered against its exact render type (the render base for a widget type that declares `render` inline) before anything mounts. | The root, at run time. |
 | `value_format` type | `gts.frontx.dashboard.widget.value_format.v1~`: `value_type` (`number`, `percent`, `duration`, `currency`), `unit?`, `compound?` and `compound_from?` (duration only), `currency?` (currency only, ISO 4217), `decimals?` (not with `compound` true), `unit_label?` (number only), closed. Referenced by `data_widget`, the `render_widget` payload and the `grid` render's column `value_format`; never registered as an instance. | The root's bundle. |
 | Tones type | `gts.frontx.dashboard.widget.tones.v1~`: a status value (1 to 64 characters) to a tone, one of `neutral`, `success`, `warning`, `danger`, `info`, closed; a status with no tone draws `neutral`. Referenced by the `ranked_list_card` render's `status_tones` and the `grid` render's badge column `tones`; never registered as an instance. | The root's bundle. |
-| Widget base | Abstract `…widget.widget.v1~`: `id`, `title?`, `description?` (a badge beside the title), `render` (of the render base). Trait schema `entry`. | The root's bundle. |
+| Widget base | Abstract `…widget.widget.v1~`: `id`, `title?`, `description?` (a badge beside the title), `subtitle?` (a line under the title), `render` (of the render base). Trait schema `entry`. | The root's bundle. |
 | Data widget | Abstract `…widget.widget.v1~…widget.data_widget.v1~`. Required `data` (the binding), optional `value_format` (of the value_format type), trait schema `data_type`. | The root's bundle. |
 | Widget type | A closed derived type, e.g. `…data_widget.v1~…widget.pie_chart.v1~`. Closes `render` with its own render type by `$ref`, which the root reads as the widget's render type, sets traits. | The GTS file. |
 | Widget instance | Embedded in a cell, id `<widget type>~<uuid>`. Registered on its own. | The dashboard author. |

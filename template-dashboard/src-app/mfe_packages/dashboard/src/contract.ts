@@ -43,6 +43,7 @@ export interface WidgetInstance {
   title?: string;
   /** A short text in a badge beside the cell's actions; without it the header shows the title alone. */
   description?: string;
+  subtitle?: string;
   render: Record<string, unknown>;
   /** Data widgets only. */
   value_format?: ValueFormat;
@@ -60,7 +61,6 @@ export interface DashboardCell {
   height?: GridHeightClass;
   /** `true` when absent; `false` draws the widget with no card, header or larger-view button. */
   frame?: boolean;
-  description_style?: 'badge' | 'subtitle';
   widget: WidgetInstance;
   larger_view?: WidgetInstance;
 }
