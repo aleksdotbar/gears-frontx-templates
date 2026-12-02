@@ -1,5 +1,5 @@
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Polygon, Radar, RadarChart as RechartsRadarChart, useChartHeight, useChartWidth, usePlotArea, type Coordinate } from 'recharts';
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@gears-frontx/ui-kit';
+import { ChartContainer, ChartTooltip, type ChartConfig } from '@gears-frontx/ui-kit';
 import type { RenderWidgetPayload } from '@gears-frontx/frontx-dashboard-root/contract';
 
 import { formatValue, nonFiniteProblemOf, textOf } from '../format';
@@ -7,6 +7,7 @@ import { DEFAULT_WIDGET_TEXTS, ValuesText, WidgetCannotBeShown, WidgetEmpty, typ
 import type { RadarData, RadarRender } from '../types';
 import { PALETTE, legendOf } from './legend';
 import { ChartShell } from './ChartShell';
+import { PlotTooltipContent } from './tooltip';
 import { FILL, pickIndexOf, TICK, TICK_CHAR_WIDTH, TICK_TEXT_HEIGHT } from './chrome';
 import type { ValuesTable } from './DataView';
 import { isLaidOut, useElementSize } from './size';
@@ -218,7 +219,7 @@ export function RadarChart({
               />
               <ChartTooltip
                 content={(props) => (
-                  <ChartTooltipContent
+                  <PlotTooltipContent
                     {...props}
                     // Only the series with a value at the hovered axis: a gap, a null value or no point there, has no entry.
                     // The chart library leaves a gap out as well; the filter holds the rule whatever the library does.

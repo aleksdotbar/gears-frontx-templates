@@ -2144,3 +2144,41 @@ describe('waterfall_chart', () => {
     expect(container.querySelector('[class*="clickable"]')).toBeNull();
   });
 });
+
+describe('chart tooltips', () => {
+  const LONG = 'search returns results for a query with diacritics in the title of the page';
+  // The plot spans the chart less its margins and axes: a horizontal grid line runs across it.
+  const plotWidthOf = (container: HTMLElement) => {
+    const line = container.querySelector('.recharts-cartesian-grid-horizontal line');
+    return line ? Number(line.getAttribute('x2')) - Number(line.getAttribute('x1')) : 640;
+  };
+  // A pie slice and a scatter point take the pointer themselves; a band or a spoke takes it at a place on the chart:
+  // 150 px is in the first band of a 640 px chart, and the first spoke points up from the centre.
+  const hover = (container: HTMLElement) => {
+    const mark = container.querySelector('.recharts-pie-sector path, .recharts-scatter-symbol');
+    const at = container.querySelector('.recharts-polar-grid') ? { clientX: 320, clientY: 100 } : { clientX: 150, clientY: 100 };
+    if (mark) fireEvent.mouseEnter(mark);
+    else fireEvent.mouseMove(container.querySelector('.recharts-wrapper')!, { ...at, pageX: at.clientX, pageY: at.clientY });
+  };
+  const charts: [string, () => ReturnType<typeof render>][] = [
+    ['bar chart', () => render(<CartesianChart payload={{ render: { series: [{ name: 'Failures', type: 'bar' }] }, data: { series: [{ name: 'Failures', points: [{ x: LONG, y: 3 }, { x: 'login', y: 1 }] }] } }} />)],
+    ['scatter chart', () => render(<CartesianChart payload={{ render: { x_axis: { type: 'value' }, series: [{ name: LONG, type: 'scatter' }] }, data: { series: [{ name: LONG, points: [{ x: 1, y: 2, label: LONG }] }] } }} />)],
+    ['waterfall chart', () => render(<WaterfallChart payload={{ render: {}, data: { steps: [{ label: LONG, value: 4 }, { label: 'Total', value: 4, kind: 'total' }] } }} />)],
+    ['pie chart', () => render(<PieChart payload={{ render: {}, data: { slices: [{ label: LONG, value: 3 }, { label: 'login', value: 1 }] } }} />)],
+    ['radar chart', () => render(<RadarChart payload={{ render: {}, data: { points: ['Mon', 'Tue', 'Wed'].map((axis) => ({ axis, series: LONG, value: 2 })) } }} />)],
+  ];
+
+  // Recharts keeps a tooltip inside the plot only while it fits there; a wider one runs past the chart and scrolls the cell.
+  it.each(charts)('keeps the tooltip of a %s no wider than its plot', async (_name, draw) => {
+    const { container } = draw();
+    hover(container);
+    const content = await waitFor(() => {
+      const found = container.querySelector<HTMLElement>('.recharts-tooltip-wrapper > div');
+      expect(found?.textContent).toContain(LONG.slice(0, 20));
+      return found!;
+    });
+    const widest = Number.parseFloat(content.style.maxInlineSize);
+    expect(widest, `the tooltip has no bound: ${content.getAttribute('style')}`).toBeGreaterThan(0);
+    expect(widest).toBeLessThanOrEqual(plotWidthOf(container));
+  });
+});
