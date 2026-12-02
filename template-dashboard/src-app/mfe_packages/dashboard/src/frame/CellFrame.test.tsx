@@ -105,6 +105,36 @@ describe('CellFrame', () => {
     expect(screen.getByTitle('All time').nextElementSibling).toBe(larger);
   });
 
+  it('makes a subtitle that overflows its two lines a collapsed button that click, Enter and Space toggle', async () => {
+    const user = userEvent.setup();
+    const line = 'Merge commits are left out, and a repository counts from the day of its first sync';
+    const scroll = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(60);
+    const client = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(40);
+    try {
+      render(<CellFrame title="Orders" subtitle={line} state="shown" />);
+      const toggle = screen.getByRole('button', { name: line, expanded: false });
+      await user.tab();
+      expect(document.activeElement).toBe(toggle);
+      await user.keyboard('{Enter}');
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      await user.keyboard(' ');
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      await user.click(toggle);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(screen.getByRole('group', { name: 'Orders', description: line })).toBeTruthy();
+    } finally {
+      scroll.mockRestore();
+      client.mockRestore();
+    }
+  });
+
+  it('keeps a subtitle that fits its two lines plain text with no tab stop', () => {
+    const line = 'Merge commits are left out';
+    render(<CellFrame title="Orders" subtitle={line} state="shown" />);
+    expect(screen.queryByRole('button', { name: line })).toBeNull();
+    expect(screen.getByText(line).hasAttribute('tabindex')).toBe(false);
+  });
+
   it('gives a cell without a subtitle no accessible description', () => {
     render(<CellFrame title="Orders" description="All time" state="shown" />);
     expect(screen.getByRole('group', { name: 'Orders', description: '' })).toBeTruthy();
