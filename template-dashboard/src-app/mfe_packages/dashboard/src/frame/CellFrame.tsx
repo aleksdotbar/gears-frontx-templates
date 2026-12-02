@@ -1,4 +1,4 @@
-import { useLayoutEffect, useReducer, useRef, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useReducer, useRef, type ReactNode, type RefObject } from 'react';
 import { ExpandIcon } from 'lucide-react';
 import {
   Badge,
@@ -6,6 +6,7 @@ import {
   Card,
   CardAction,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
   Dialog,
@@ -18,7 +19,7 @@ import {
   Text,
 } from '@gears-frontx/ui-kit';
 
-import type { CellFailureKind } from '../contract';
+import type { CellFailureKind, DashboardCell } from '../contract';
 import styles from './frame.module.css';
 
 /** The cell load state the root owns. The widget's own empty state is `shown` for the root. */
@@ -212,6 +213,7 @@ export interface LargerView {
 export function CellFrame({
   title,
   description,
+  descriptionStyle,
   state,
   failure,
   children,
@@ -228,6 +230,7 @@ export function CellFrame({
   title?: string;
   /** A short text in a badge beside the cell's actions, cut with an ellipsis; without it the header shows the title alone. */
   description?: string;
+  descriptionStyle?: DashboardCell['description_style'];
   state: CellState;
   /** The kind of the failure in the cannot-be-shown state, which picks its text from `texts.cannotBeShownFor`. */
   failure?: CellFailureKind;
@@ -238,6 +241,9 @@ export function CellFrame({
   actions?: readonly CellAction[];
 }) {
   const focus = useRetryFocus(state, onRetry);
+  const subtitleId = useId();
+  const subtitle = descriptionStyle === 'subtitle' ? description : undefined;
+  const badge = subtitle ? undefined : description;
   if (!frame) {
     return (
       <div ref={focus.wrapper} tabIndex={-1} data-cell-frame="none" className={styles.frameless} aria-busy={state === 'loading' || undefined}>
@@ -254,6 +260,7 @@ export function CellFrame({
       // Named by its title, so focus that lands on the cell during a retry says which cell it is.
       role={title ? 'group' : undefined}
       aria-label={title || undefined}
+      aria-describedby={subtitle ? subtitleId : undefined}
       data-cell-frame="card"
       className={styles.cell}
       aria-busy={state === 'loading' || undefined}
@@ -261,11 +268,16 @@ export function CellFrame({
       {title || description || largerView || actions?.length ? (
         <CardHeader>
           {title ? <CardTitle>{title}</CardTitle> : null}
-          {description || largerView || actions?.length ? (
+          {subtitle ? (
+            <CardDescription id={subtitleId} className={styles.subtitle} title={subtitle}>
+              {subtitle}
+            </CardDescription>
+          ) : null}
+          {badge || largerView || actions?.length ? (
             <CardAction className={styles.actions}>
-              {description ? (
-                <Badge variant="secondary" className={styles.description} title={description}>
-                  <span className={styles.descriptionText}>{description}</span>
+              {badge ? (
+                <Badge variant="secondary" className={styles.description} title={badge}>
+                  <span className={styles.descriptionText}>{badge}</span>
                 </Badge>
               ) : null}
               <ActionButtons actions={actions} />

@@ -351,6 +351,7 @@ function Cell({
       frame={frame}
       title={cell.widget.title}
       description={cell.widget.description}
+      descriptionStyle={cell.description_style}
       state={state === 'placing' ? 'shown' : state}
       failure={failureKind}
       texts={texts}

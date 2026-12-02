@@ -668,6 +668,15 @@ describe('registration order under reference lookup', () => {
     });
   });
 
+  it.each([
+    ['badge', true],
+    ['subtitle', true],
+    ['inline', false],
+  ])('loads a cell whose description_style is %s only when it is badge or subtitle', (style, ok) => {
+    const result = registerDashboard(loaded().types, dashboardOf([{ size: 'small', description_style: style, widget: pie('1a2b3c4d-0000-4000-8000-00000000000b', { description: 'Line' }) }]));
+    expect(result.ok, `should ${ok ? 'load' : 'fail'}: ${style}`).toBe(ok);
+  });
+
   it('fails the dashboard for a cell that breaks the layout schema', () => {
     const { types } = loaded();
     expect(registerDashboard(types, dashboardOf([{ size: 'huge', widget: pie('1a2b3c4d-0000-4000-8000-00000000000a') }])).ok).toBe(false);

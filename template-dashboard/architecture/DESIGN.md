@@ -215,7 +215,7 @@ classDiagram
       layout.cells[]
     }
     class Cell {
-      size, height?, frame?
+      size, height?, frame?, description_style?
       widget: Widget
       larger_view?: Widget
     }
