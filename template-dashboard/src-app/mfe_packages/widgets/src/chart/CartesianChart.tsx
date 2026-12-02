@@ -13,7 +13,7 @@ import { ChartShell } from './ChartShell';
 import { FILL, pickIndexOf, TICK, TICK_CHAR_WIDTH, TICK_TEXT_HEIGHT } from './chrome';
 import type { ValuesTable } from './DataView';
 import { isCompact, isLaidOut, useElementSize } from './size';
-import { cutTicks } from './ticks';
+import { cutTicks, durationZeroTick } from './ticks';
 
 // A bar gets its value written above it from this width up, in `auto` mode.
 const MIN_LABELLED_BAR = 28;
@@ -475,7 +475,7 @@ export function CartesianChart({
   const xText = (value: string | number | null) => (axis === 'time' && typeof value === 'number' ? fullDates(value) : textOf(value, xFormat, locale));
   const tickText = (value: string | number | null) => {
     if (typeof value !== 'number' || axis === 'category') return textOf(value, undefined, locale);
-    return axis === 'time' ? tickDates(value) : formatValue(value, xFormat, locale, 'compact');
+    return axis === 'time' ? tickDates(value) : (durationZeroTick(value, xFormat, locale) ?? formatValue(value, xFormat, locale, 'compact'));
   };
   const xLabel = render.x_axis?.label ?? texts.columns.x;
   const sizeLabel = render.size_label ?? texts.columns.size;
@@ -504,7 +504,7 @@ export function CartesianChart({
   const percentAxis = (side: 'primary' | 'secondary') =>
     percent && data.series.some((series, index) => optionOf(series.name)?.stack_group !== undefined && typeOf(series.name) !== 'scatter' && (onSecondary(index) ? 'secondary' : 'primary') === side);
   const valueTickText = (side: 'primary' | 'secondary') => (value: number) =>
-    side === 'primary' ? formatValue(value, value_format, locale, 'compact') : `${formatValue(value, undefined, locale, 'compact')}${unit}`;
+    side === 'primary' ? (durationZeroTick(value, value_format, locale) ?? formatValue(value, value_format, locale, 'compact')) : `${formatValue(value, undefined, locale, 'compact')}${unit}`;
   const valueAxisWidth = (side: 'primary' | 'secondary') => {
     const options = side === 'primary' ? render.y_axis : render.y_axis_secondary;
     const title = options?.label ? AXIS_TITLE : 0;

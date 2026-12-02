@@ -796,6 +796,30 @@ describe('cartesian_chart stack totals', () => {
   });
 });
 
+describe('duration axes', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const yTicks = (container: HTMLElement) => [...container.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value')].map((tick) => tick.textContent);
+  const xTicks = (container: HTMLElement) => [...container.querySelectorAll('.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value')].map((tick) => tick.textContent);
+
+  // A zero has no unit: written in the axis unit it adds nothing, and in a smaller one (0m on an hours axis) it misleads.
+  it.each([
+    ['milliseconds', { value_type: 'duration', unit: 'ms', compound: true }],
+    ['hours from hours', { value_type: 'duration', unit: 'h', compound: true, compound_from: 'h' }],
+    ['plain minutes', { value_type: 'duration', unit: 'min' }],
+  ] as const)('writes the zero tick of a duration axis in %s as a bare 0, and the other ticks with their unit', (_case, value_format) => {
+    const { container } = render(<CartesianChart payload={{ render: { series: [{ name: 'time', type: 'bar' }] }, value_format, data: { series: [{ name: 'time', points: [{ x: 'Mon', y: 20 }, { x: 'Tue', y: 40 }] }] } }} />);
+    const ticks = yTicks(container);
+    expect(ticks[0]).toBe('0');
+    expect(ticks.slice(1).every((tick) => tick !== '0' && /\D$/.test(tick ?? ''))).toBe(true);
+  });
+
+  it('writes the zero tick of a duration x axis of a scatter chart as a bare 0', () => {
+    const { container } = render(<CartesianChart payload={{ render: { x_axis: { type: 'value', value_format: { value_type: 'duration', unit: 'ms', compound: true } }, series: [{ name: 'p', type: 'scatter' }] }, data: { series: [{ name: 'p', points: [{ x: 0, y: 1 }, { x: 900, y: 2 }] }] } }} />);
+    expect(xTicks(container)[0]).toBe('0');
+  });
+});
+
 describe('cartesian_chart max_bar_width', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -851,7 +875,7 @@ describe('cartesian_chart value x axis', () => {
 
   it.each<[string, CartesianRender['x_axis'], number[], string[], string]>([
     ['a percent', { type: 'value', label: 'Coverage', value_format: { value_type: 'percent' } }, [0.05, 0.21, 0.38, 0.62], ['0%', '20%', '40%', '60%', '80%'], '21%'],
-    ['a duration', { type: 'value', label: 'Wait', value_format: { value_type: 'duration', unit: 'h' } }, [2, 9, 17, 31], ['0 hr', '8 hr', '16 hr', '24 hr', '32 hr'], '9 hr'],
+    ['a duration', { type: 'value', label: 'Wait', value_format: { value_type: 'duration', unit: 'h' } }, [2, 9, 17, 31], ['0', '8 hr', '16 hr', '24 hr', '32 hr'], '9 hr'],
   ])('writes %s x by x_axis.value_format in the ticks, the tooltip, the data view and the text alternative', async (_case, x_axis, xs, ticks, second) => {
     const user = userEvent.setup();
     const data: CartesianData = { series: [{ name: 'Review', points: xs.map((x, index) => ({ x, y: index + 1 })) }] };
