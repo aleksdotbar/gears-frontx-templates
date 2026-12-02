@@ -549,6 +549,53 @@ describe('cartesian_chart', () => {
   });
 });
 
+describe('cartesian_chart with drill_down host', () => {
+  const host = (extra: Partial<CartesianRender> = {}) => ({ render: { ...RENDER, ...extra, drill_down: 'host' as const }, data: DATA });
+
+  it('sends a clicked bar to the host with its row, its series and the row values, and offers no data view', async () => {
+    const user = userEvent.setup();
+    const pick = vi.fn();
+    const { container } = render(<CartesianChart payload={host()} label="Orders per day" pick={pick} />);
+    expect(screen.queryByRole('button', { name: 'Show data' })).toBeNull();
+    const bars = container.querySelectorAll('.recharts-bar-rectangle');
+    await user.click(bars[1].querySelector('path') ?? bars[1]);
+    expect(pick.mock.calls).toEqual([[{ row: 1, series: 0, values: ['Tue', 7, 10] }]]);
+    expect(screen.queryByRole('region', { name: 'Data of Orders per day' })).toBeNull();
+  });
+
+  it('sends a clicked scatter point with its series and its row of the values table', async () => {
+    const user = userEvent.setup();
+    const pick = vi.fn();
+    const scatter: CartesianData = { series: [{ name: 'A', points: [{ x: 1, y: 2 }, { x: 2, y: 3 }] }, { name: 'B', points: [{ x: 5, y: 8 }] }] };
+    const { container } = render(
+      <CartesianChart payload={{ render: { x_axis: { type: 'value' }, series: [{ name: 'A', type: 'scatter' }, { name: 'B', type: 'scatter' }], drill_down: 'host' }, data: scatter }} label="Spread" pick={pick} />,
+    );
+    await user.click(container.querySelectorAll('.recharts-scatter-symbol')[2]);
+    expect(pick.mock.calls).toEqual([[{ row: 2, series: 1, values: ['B', 5, 8] }]]);
+  });
+
+  it('sends the row under the keyboard tooltip on Enter as the whole row', async () => {
+    const pick = vi.fn();
+    const { container } = render(<CartesianChart payload={host()} label="Orders per day" pick={pick} />);
+    const surface = container.querySelector<HTMLElement>('.recharts-wrapper')!;
+    surface.focus();
+    fireEvent.keyDown(surface, { key: 'ArrowRight' });
+    fireEvent.keyDown(surface, { key: 'ArrowRight' });
+    await waitFor(() => expect(container.querySelector('.recharts-tooltip-wrapper')?.textContent).toContain('Tue'));
+    fireEvent.keyDown(surface, { key: 'Enter' });
+    expect(pick.mock.calls).toEqual([[{ row: 1, values: ['Tue', 7, 10] }]]);
+  });
+
+  it('draws no clickable mark when the host takes no picks', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<CartesianChart payload={host()} label="Orders per day" />);
+    expect(container.querySelector('[class*="clickable"]')).toBeNull();
+    const bars = container.querySelectorAll('.recharts-bar-rectangle');
+    await user.click(bars[1].querySelector('path') ?? bars[1]);
+    expect(screen.queryByRole('region', { name: 'Data of Orders per day' })).toBeNull();
+  });
+});
+
 describe('pie_chart', () => {
   it('lists every slice with its value in the text alternative, formatted by value_format', () => {
     render(
@@ -569,6 +616,16 @@ describe('pie_chart', () => {
     await user.click(sectors[1].querySelector('path') ?? sectors[1]);
     const region = await screen.findByRole('region', { name: 'Data of Share' });
     expect(await within(region).findByText('South', { selector: '[aria-current="true"]' })).toBeTruthy();
+  });
+
+  it('sends a clicked segment to the host with drill_down host', async () => {
+    const user = userEvent.setup();
+    const pick = vi.fn();
+    const { container } = render(<PieChart payload={{ render: { drill_down: 'host' }, data: { slices: [{ label: 'North', value: 3 }, { label: 'South', value: 1 }] } }} label="Share" pick={pick} />);
+    expect(screen.queryByRole('button', { name: 'Show data' })).toBeNull();
+    const sectors = container.querySelectorAll('.recharts-pie-sector');
+    await user.click(sectors[1].querySelector('path') ?? sectors[1]);
+    expect(pick.mock.calls).toEqual([[{ row: 1, values: ['South', 1] }]]);
   });
 
   it('colours eight slices with eight palette steps, the kit series colours and then its categorical hues, and the ninth with the first', () => {
@@ -1718,6 +1775,17 @@ describe('treemap_chart', () => {
     await user.click(screen.getByRole('button', { name: 'Show data' }));
     expect(await screen.findByRole('region', { name: 'Data of Commits' })).toBeTruthy();
     unmount();
+  });
+
+  it('makes each tile a named button that sends its row to the host with drill_down host', async () => {
+    const user = userEvent.setup();
+    const pick = vi.fn();
+    render(<TreemapChart payload={{ render: { drill_down: 'host' }, data: { items: ITEMS } }} label="Commits" pick={pick} />);
+    expect(screen.queryByRole('button', { name: 'Show data' })).toBeNull();
+    const tile = screen.getByRole('button', { name: /^web-console/ });
+    tile.focus();
+    await user.keyboard('{Enter}');
+    expect(pick.mock.calls).toEqual([[{ row: 1, values: ['web-console', 260] }]]);
   });
 
   it('draws no data view button and no clickable tile with drill-down off', () => {

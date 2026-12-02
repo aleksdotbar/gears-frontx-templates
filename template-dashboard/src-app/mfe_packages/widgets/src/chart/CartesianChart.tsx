@@ -1,6 +1,6 @@
 import { Area, Bar, CartesianGrid, ComposedChart, LabelList, Line, ReferenceLine, Scatter, ScatterChart, XAxis, YAxis, ZAxis, getNiceTickValues, usePlotArea, useYAxisScale, type LabelProps } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@gears-frontx/ui-kit';
-import type { RenderWidgetPayload } from '@gears-frontx/frontx-dashboard-root/contract';
+import type { PickedMark, RenderWidgetPayload } from '@gears-frontx/frontx-dashboard-root/contract';
 
 import { formatShare, formatValue, textOf, nonFiniteProblemOf } from '../format';
 import { legendOf, PALETTE } from './legend';
@@ -9,7 +9,7 @@ import { dateFormatOf, timeOf as timeOfText } from '../time';
 import { DEFAULT_WIDGET_TEXTS, ValuesText, WidgetCannotBeShown, WidgetEmpty, type WidgetTexts } from '../states';
 import type { CartesianData, CartesianRender, CartesianSeriesOption, ReferenceLineOption } from '../types';
 import styles from '../widgets.module.css';
-import { ChartShell } from './ChartShell';
+import { ChartShell, KeyboardPick } from './ChartShell';
 import { FILL, pickIndexOf, TICK, TICK_CHAR_WIDTH, TICK_TEXT_HEIGHT } from './chrome';
 import type { ValuesTable } from './DataView';
 import { isCompact, isLaidOut, useElementSize } from './size';
@@ -402,6 +402,7 @@ export function CartesianChart({
   texts = DEFAULT_WIDGET_TEXTS,
   label: labelProp,
   container,
+  pick: sendPick,
 }: {
   payload: RenderWidgetPayload<CartesianRender, CartesianData>;
   locale?: string;
@@ -409,8 +410,11 @@ export function CartesianChart({
   /** The chart's accessible name; `texts.chart` when the cell gives none. */
   label?: string;
   container?: HTMLElement | ShadowRoot | null;
+  /** Sends a picked mark to the host; used only when `drill_down` is `host`. */
+  pick?: (mark: PickedMark) => void;
 }) {
   const { render, data, value_format } = payload;
+  const pick = render.drill_down === 'host' ? sendPick : undefined;
   const label = labelProp ?? payload.title ?? texts.chart;
   const [measure, { width, height }] = useElementSize();
   const laidOut = isLaidOut({ width, height });
@@ -602,6 +606,7 @@ export function CartesianChart({
       <div ref={measure} className={styles.fill} role="figure" aria-label={label}>
         <ChartShell
           drillDown={render.drill_down === true}
+          pick={pick}
           laidOut={laidOut}
           table={table}
           label={texts.dataOf(label)}
@@ -686,7 +691,7 @@ export function CartesianChart({
                       onPick
                         ? (entry: { payload?: { row?: unknown } }) => {
                             const row = Number(entry?.payload?.row);
-                            if (Number.isInteger(row)) onPick(row);
+                            if (Number.isInteger(row)) onPick(row, index);
                           }
                         : undefined
                     }
@@ -903,6 +908,7 @@ export function CartesianChart({
     <div ref={measure} className={styles.fill} role="figure" aria-label={label}>
       <ChartShell
         drillDown={render.drill_down === true}
+        pick={pick}
         laidOut={laidOut}
         table={table}
         label={texts.dataOf(label)}
@@ -932,6 +938,7 @@ export function CartesianChart({
                   : undefined
               }
             >
+              {pick ? <KeyboardPick rows={rows} /> : null}
               <CartesianGrid vertical={horizontal} horizontal={!horizontal} />
               {horizontal ? (
                 <YAxis
@@ -1043,7 +1050,15 @@ export function CartesianChart({
                         fill={`var(--color-${key})`}
                         radius={option?.stack_group ? 0 : horizontal ? [0, 3, 3, 0] : [3, 3, 0, 0]}
                         isAnimationActive={false}
-                        onClick={onPick ? (_entry: unknown, barIndex: number) => onPick(barIndex) : undefined}
+                        onClick={
+                          onPick
+                            ? (_entry: unknown, barIndex: number, event?: { stopPropagation?: () => void }) => {
+                                // The bar names its series: the click on the band behind it must not pick the whole row after it.
+                                event?.stopPropagation?.();
+                                onPick(barIndex, index);
+                              }
+                            : undefined
+                        }
                       >
                         {/* The label shows the delivered value, also where the bar stands at its share of a percent stack. */}
                         {showValues ? (

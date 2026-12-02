@@ -1,6 +1,6 @@
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Polygon, Radar, RadarChart as RechartsRadarChart, useChartHeight, useChartWidth, usePlotArea, type Coordinate } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@gears-frontx/ui-kit';
-import type { RenderWidgetPayload } from '@gears-frontx/frontx-dashboard-root/contract';
+import type { PickedMark, RenderWidgetPayload } from '@gears-frontx/frontx-dashboard-root/contract';
 
 import { formatValue, nonFiniteProblemOf, textOf } from '../format';
 import { DEFAULT_WIDGET_TEXTS, ValuesText, WidgetCannotBeShown, WidgetEmpty, type WidgetTexts } from '../states';
@@ -140,14 +140,18 @@ export function RadarChart({
   texts = DEFAULT_WIDGET_TEXTS,
   label: labelProp,
   container,
+  pick: sendPick,
 }: {
   payload: RenderWidgetPayload<RadarRender, RadarData>;
   locale?: string;
   texts?: WidgetTexts;
   label?: string;
   container?: HTMLElement | ShadowRoot | null;
+  /** Sends a picked mark to the host; used only when `drill_down` is `host`. */
+  pick?: (mark: PickedMark) => void;
 }) {
   const { render, data, value_format } = payload;
+  const pick = render.drill_down === 'host' ? sendPick : undefined;
   const label = labelProp ?? payload.title ?? texts.chart;
   const [measure, { width, height }] = useElementSize();
   if (!data) return <WidgetCannotBeShown texts={texts} problem="radar_chart: no data" />;
@@ -185,6 +189,7 @@ export function RadarChart({
     <div ref={measure} className={styles.fill} role="figure" aria-label={label}>
       <ChartShell
         drillDown={render.drill_down === true}
+        pick={pick}
         laidOut={isLaidOut({ width, height })}
         table={table}
         label={texts.dataOf(label)}

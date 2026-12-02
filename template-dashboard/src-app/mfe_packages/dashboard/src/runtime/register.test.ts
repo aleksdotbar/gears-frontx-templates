@@ -129,7 +129,7 @@ describe('registration order under reference lookup', () => {
     progress_list_card: { goal_label: 5 },
     radial_progress: { center_label: 5 },
     grid: { columns: 'key' },
-    cartesian_chart: { drill_down: 'yes' },
+    cartesian_chart: { max_bar_width: 'wide' },
     pie_chart: { radius: '50%' },
     radar_chart: { scale_max: 'high' },
     treemap_chart: { show_share: 'yes' },

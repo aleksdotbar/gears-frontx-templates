@@ -121,6 +121,28 @@ The frame draws each action as a kit `Button` whose accessible name is the label
 
 The root keeps none of the product's state. It calls `onSelect`, and what follows is the product's. A kit `Dialog` that the product opens from an action in the larger view opens over it, and closing the product's dialog leaves the larger view open.
 
+## Marks the product opens
+
+A chart can send a click on one of its marks to the product, for example to show the rows behind one bar. Set `drill_down` to `host` in the chart's render, and pass `onMarkPick` to `<Dashboard>`. The chart then draws its marks as clickable and draws no "Show data" button. Each pick calls `onMarkPick` with the place (`dashboardId`, `widgetId` and `role`, as for `cellActions`) and the `mark`.
+
+```tsx
+<Dashboard
+  root={dashboards}
+  dashboardId={id}
+  theme={theme}
+  language={language}
+  onMarkPick={({ widgetId, mark }) => setPicked({ widgetId, mark })}
+/>
+```
+
+The `mark` names the row of the chart's values table, the table the data view shows:
+
+- `row` is the index of that row: a category or x place, a slice, a tile, a heatmap cell, a stage, a spoke or a step.
+- `series` is the index of the delivered series, when the mark is one series' own: a bar or a scatter point. A click on the band of a category, off any bar, sends no `series`.
+- `values` is the row's delivered values, in the order of the data view's columns.
+
+The widget sends the pick to the `widgets` domain as the `pick_mark` action, and the root hands it to the product. A treemap tile and a heatmap tile are buttons named by their label and value, so Tab and Enter pick them. On a cartesian chart, Tab focuses the chart, the arrow keys move the tooltip, and Enter or Space picks the row under it. Without `onMarkPick`, a pick goes nowhere. A chart that takes no `pick` from its renderer, as in a test without a widget lifecycle, draws no clickable mark.
+
 ## Host the widget bundles
 
 Build the bundles in the clone of the repository (see [Get the template](#get-the-template)), from `template-dashboard`:

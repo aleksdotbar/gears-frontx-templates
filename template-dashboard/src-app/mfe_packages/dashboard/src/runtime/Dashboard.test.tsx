@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { ActionHandler, MfeHandlerMF, type ChildMfeBridge, type MfeEntryLifecycle } from '@gears-frontx/mfes';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { LANGUAGE_PROPERTY_ID, RENDER_WIDGET_ACTION_ID, THEME_PROPERTY_ID, type ServedFile } from '../contract';
+import { LANGUAGE_PROPERTY_ID, PICK_MARK_ACTION_ID, RENDER_WIDGET_ACTION_ID, THEME_PROPERTY_ID, type ServedFile } from '../contract';
 import { BUNDLE_TYPES, IN_BUNDLE_PARTS, WIDGET_ENTRIES } from '@gears-frontx/frontx-dashboard-widgets/testing';
 import { createMockHost, DEMO_DASHBOARD_ID, DEMO_SERVED_FILE as DEMO_WITHOUT_BUNDLES } from '../mock/mockHost';
 import { composeServedFile } from './served';
@@ -13,7 +13,7 @@ const DEMO_SERVED_FILE = composeServedFile(DEMO_WITHOUT_BUNDLES, IN_BUNDLE_PARTS
 import { SharedRequests } from './binding';
 import { DEFAULT_FRAME_TEXTS, type FrameTexts } from '../frame/CellFrame';
 import { Dashboard, type CellActionTarget, type DashboardProps } from './Dashboard';
-import { DashboardRoot, RENDER_RESERVED_FIELDS, type CellFailureReport } from './DashboardRoot';
+import { DashboardRoot, RENDER_RESERVED_FIELDS, type CellFailureReport, type MarkPick } from './DashboardRoot';
 import { fetchHost, type DashboardHost } from './host';
 import { extensionIdOf, renderStampIdOf, stampIdOf } from './ids';
 
@@ -1679,6 +1679,35 @@ describe('variables from the host', () => {
       expect(asked).toContainEqual(largerView);
       fireEvent.click(within(dialog).getByRole('button', { name: 'Rows of larger_view' }));
       expect(picked).toEqual([cell(goals.widget.id), largerView]);
+    }, 15_000);
+
+    it('hands the host each mark a widget picks, with the cell it came from', async () => {
+      const mark = { row: 1, series: 0, values: ['Tue', 7] };
+      /** A widget entry that sends a pick of `mark` to its domain from a button, as a chart with drill_down host does. */
+      const pickingEntry = (): MfeEntryLifecycle => ({
+        mount(container, bridge) {
+          const button = document.createElement('button');
+          button.textContent = 'Pick';
+          button.onclick = () => bridge.executeActionsChain({ action: { type: PICK_MARK_ACTION_ID, target: bridge.extDomainId, payload: { subject: bridge.extensionId, mark } } });
+          container.appendChild(button);
+          bridge.registerActionHandler(RENDER_WIDGET_ACTION_ID, ActionHandler.fromFunction(async () => undefined));
+        },
+        unmount() {},
+      });
+      const { host } = countingHost(fileOf(undefined, [CELLS[3]]));
+      const picks: MarkPick[] = [];
+      const root = new DashboardRoot({ host, entries: { ...entries, [METRIC]: pickingEntry }, origin: 'http://localhost' });
+      const { container } = render(<Dashboard root={root} dashboardId={VARIABLES_ID} theme="light" language="en" onMarkPick={(pick) => picks.push(pick)} />);
+      const button = await waitFor(
+        () => {
+          const shown = container.querySelector('[data-widget-extension]')?.shadowRoot?.querySelector('button');
+          expect(shown).toBeTruthy();
+          return shown!;
+        },
+        { timeout: 5000 },
+      );
+      button.click();
+      await waitFor(() => expect(picks).toEqual([{ dashboardId: VARIABLES_ID, widgetId: CELLS[3].widget.id, role: 'cell', mark }]));
     }, 15_000);
   });
 
