@@ -141,6 +141,8 @@ The `mark` names the row of the chart's values table, the table the data view sh
 - `series` is the index of the delivered series, when the mark is one series' own: a bar or a scatter point. A click on the band of a category, off any bar, sends no `series`.
 - `values` is the row's delivered values, in the order of the data view's columns.
 
+The pick also carries `answer`: the host answer that the chart drew its data from, the response its transform read. A product can find the row behind the mark in that answer, with no cache of its own and no risk of a newer answer than the one drawn. The root keeps the answer only for a chart whose `drill_down` is `host`, and a chart with no request has none.
+
 The widget sends the pick to the `widgets` domain as the `pick_mark` action, and the root hands it to the product. A treemap tile and a heatmap tile are buttons named by their label and value, so Tab and Enter pick them. On a cartesian chart, Tab focuses the chart, the arrow keys move the tooltip, and Enter or Space picks the row under it. Without `onMarkPick`, a pick goes nowhere. A chart that takes no `pick` from its renderer, as in a test without a widget lifecycle, draws no clickable mark.
 
 ## Host the widget bundles
