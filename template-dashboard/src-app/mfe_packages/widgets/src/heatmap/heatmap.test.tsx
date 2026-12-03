@@ -33,6 +33,24 @@ describe('heatmap', () => {
     expect([...container.querySelectorAll('.heatTitle')].map((cell) => cell.textContent)).toEqual(['Day', 'Hour (UTC)']);
   });
 
+  it('draws the categories that x_order and y_order list first, in their order, then the others in first appearance', () => {
+    const data: HeatmapData = { ...DATA, x_order: ['08:00', '12:00', '20:00'], y_order: ['Mon', 'Sun', 'Mon'] };
+    const { container } = render(<Heatmap payload={{ render: {}, data }} label="Commits by hour" />);
+    expect([...container.querySelectorAll('.heatRowAxis')].map((cell) => cell.textContent)).toEqual(['Mon', 'Sun', 'Fri']);
+    expect([...container.querySelectorAll('.heatColumnAxis')].map((cell) => cell.textContent)).toEqual(['08:00', '12:00', '20:00']);
+    // A listed category without a row draws empty tiles, which name their place only.
+    const tiles = [...container.querySelectorAll<HTMLElement>('[role="img"]')].map((tile) => tile.getAttribute('aria-label'));
+    expect(tiles.slice(0, 6)).toEqual(['08:00, Mon: 9', '12:00, Mon', '20:00, Mon: 1', '08:00, Sun', '12:00, Sun', '20:00, Sun']);
+    // The listed categories count against the tile limit.
+    const wide: HeatmapData = { rows: [{ x: 0, y: 'a', value: 1 }], x_order: Array.from({ length: MAX_HEATMAP_TILES + 1 }, (_, index) => index) };
+    expect(render(<Heatmap payload={{ render: {}, data: wide }} />).container.textContent).toContain('This widget cannot be shown');
+  });
+
+  it('fails its own check for a category order in calendar mode', () => {
+    expect(checkHeatmap({ mode: 'calendar' }, { rows: [], x_order: ['2026-10-01'] })).toBe('heatmap: x_order and y_order apply only in matrix mode');
+    expect(checkHeatmap({}, { rows: [], y_order: ['a'] })).toBeNull();
+  });
+
   it('names every tile with its x, y and value, and colours it by its place on the scale', () => {
     const { container } = render(<Heatmap payload={{ render: { x_axis_label: 'Hour', y_axis_label: 'Day', show_cell_values: true }, data: DATA }} label="Commits" />);
     const tiles = [...container.querySelectorAll<HTMLElement>('[role="img"]')];
