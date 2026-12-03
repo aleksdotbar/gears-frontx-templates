@@ -574,6 +574,24 @@ describe('cartesian_chart with drill_down host', () => {
     expect(pick.mock.calls).toEqual([[{ row: 2, series: 1, values: ['B', 5, 8] }]]);
   });
 
+  it('names in the tooltip and picks on a click the horizontal bar under the pointer, whatever its horizontal place', async () => {
+    const pick = vi.fn();
+    const { container } = render(<CartesianChart payload={host({ orientation: 'horizontal' })} label="Orders per day" pick={pick} />);
+    const wrapper = container.querySelector('.recharts-wrapper')!;
+    // The 320 px tall chart gives its three categories a band each between the top margin and the value axis.
+    const cases = [
+      { clientX: 560, clientY: 40, row: 0, values: ['Mon', 12, 10] },
+      { clientX: 120, clientY: 250, row: 2, values: ['Wed', null, 10] },
+    ];
+    for (const { clientX, clientY, row, values } of cases) {
+      pick.mockClear();
+      fireEvent.mouseMove(wrapper, { clientX, clientY, pageX: clientX, pageY: clientY });
+      await waitFor(() => expect(container.querySelector('.recharts-tooltip-wrapper')?.textContent, `should name the bar at y ${clientY}`).toContain(values[0]));
+      fireEvent.click(wrapper, { clientX, clientY, pageX: clientX, pageY: clientY });
+      expect(pick.mock.calls, `should pick the bar at y ${clientY}`).toEqual([[{ row, values }]]);
+    }
+  });
+
   it('sends the row under the keyboard tooltip on Enter as the whole row', async () => {
     const pick = vi.fn();
     const { container } = render(<CartesianChart payload={host()} label="Orders per day" pick={pick} />);
