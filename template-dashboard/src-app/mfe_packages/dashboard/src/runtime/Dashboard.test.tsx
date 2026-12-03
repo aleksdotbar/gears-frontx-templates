@@ -1,4 +1,4 @@
-import { StrictMode, useState } from 'react';
+import { StrictMode, useLayoutEffect, useState } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ActionHandler, MfeHandlerMF, type ChildMfeBridge, type MfeEntryLifecycle } from '@gears-frontx/mfes';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -2051,6 +2051,41 @@ describe('variables from the host', () => {
       expect(screen.queryByText(CANNOT)).toBeNull();
       // The cells on one shared request send it once.
       expect(sent).toEqual([refusedPath ?? '/api/demo/teams/goals']);
+      view.unmount();
+    }, 20_000);
+
+    /** A host page whose file follows the period: a switch reloads the root in a layout effect, in the commit that passes the new value. */
+    function ReloadingPeriodHost({ root }: { root: DashboardRoot }) {
+      const [period, setPeriod] = useState('30d');
+      useLayoutEffect(() => {
+        if (period !== '30d') root.reload();
+      }, [root, period]);
+      return (
+        <>
+          <button type="button" onClick={() => setPeriod('7d')}>
+            Last 7 days
+          </button>
+          <Dashboard root={root} dashboardId={VARIABLES_ID} theme="light" language="en" variables={{ period }} />
+        </>
+      );
+    }
+
+    it('runs each cell once with the new value when a variable switch and a reload land in one commit, a changed cell with its new widget', async () => {
+      const onPeriod = (suffix: string, path: string, title: string) =>
+        titled(cellOf(suffix, { request: { method: 'GET', path, variables: { period: 'period' } }, transform: "{'value': response.value}" }), title);
+      const same = onPeriod('b008', '/api/demo/repos/same', 'Same');
+      const changed = onPeriod('b009', '/api/demo/repos/before', 'Changed');
+      let file = fileOf(undefined, [same, changed]);
+      const counting = countingHost(file);
+      const root = new DashboardRoot({ host: { ...counting.host, loadFile: () => Promise.resolve(file) }, entries: entriesWithValues, origin: 'http://localhost', keepWhileReloading: true });
+      const view = render(<ReloadingPeriodHost root={root} />);
+      await waitFor(() => expect(values(view.container)).toEqual(['value 30', 'value 30']), { timeout: 5000 });
+      counting.sent.length = 0;
+      file = fileOf(undefined, [same, onPeriod('b009', '/api/demo/repos/after', 'Changed')]);
+      fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+      await waitFor(() => expect(values(view.container)).toEqual(['value 7', 'value 7']), { timeout: 5000 });
+      await settle();
+      expect([...counting.sent].sort()).toEqual(['/api/demo/repos/after?period=7d', '/api/demo/repos/same?period=7d']);
       view.unmount();
     }, 20_000);
 
