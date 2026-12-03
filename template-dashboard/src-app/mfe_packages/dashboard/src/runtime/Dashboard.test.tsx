@@ -1920,14 +1920,24 @@ describe('variables from the host', () => {
     const DASHBOARD_LOADING = 'Loading dashboard';
     const HEADING_DRAWN = expect.stringMatching(/^theme light/);
 
-    /** Shows the variables dashboard with `cells` on a root whose served file a reload replaces, once it draws `drawn`. */
-    const showServed = async (cells: unknown[], drawn: unknown[], { keepWhileReloading = true, entries: given = entriesWithValues }: { keepWhileReloading?: boolean; entries?: typeof entriesWithValues } = {}) => {
+    /**
+     * Shows the variables dashboard with `cells` on a root whose served file a reload replaces, and waits until it draws
+     * `drawn`. A request whose path `refuses` fails.
+     */
+    const showServed = async (
+      cells: unknown[],
+      drawn: unknown[] | undefined,
+      { keepWhileReloading = true, entries: given = entriesWithValues, refuses = () => false }: { keepWhileReloading?: boolean; entries?: typeof entriesWithValues; refuses?: (path: string) => boolean } = {},
+    ) => {
       let file = fileOf(undefined, cells);
       const counting = countingHost(file);
-      const host: DashboardHost = { ...counting.host, loadFile: () => Promise.resolve(file) };
+      const host: DashboardHost = {
+        loadFile: () => Promise.resolve(file),
+        request: (request, signal) => (refuses(request.path) ? Promise.reject(new Error('500')) : counting.host.request(request, signal)),
+      };
       const root = new DashboardRoot({ host, entries: given, origin: 'http://localhost', keepWhileReloading });
       const view = render(<PeriodHost root={root} dashboardId={VARIABLES_ID} theme="light" language="en" />);
-      await waitFor(() => expect(values(view.container)).toEqual(drawn), { timeout: 5000 });
+      if (drawn) await waitFor(() => expect(values(view.container)).toEqual(drawn), { timeout: 5000 });
       counting.sent.length = 0;
       const reloadWith = (next: unknown[]) => {
         file = fileOf(undefined, next);
@@ -1998,6 +2008,49 @@ describe('variables from the host', () => {
       await settle();
       expect(root.registry!.getExtension(extensionIdOf(KEPT.widget.id, 'cell', METRIC))).toBeDefined();
       expect(values(view.container)).toEqual(['value null']);
+      view.unmount();
+    }, 20_000);
+
+    /** A widget entry that writes the value of the data it receives, and refuses the data while `refuses` says so. */
+    const refusingWhile = (refuses: () => boolean) => (): MfeEntryLifecycle => {
+      let output: HTMLElement | undefined;
+      return {
+        mount(container, bridge) {
+          output = document.createElement('output');
+          container.appendChild(output);
+          bridge.registerActionHandler(
+            RENDER_WIDGET_ACTION_ID,
+            ActionHandler.fromFunction(async (_type, payload) => {
+              if (refuses()) throw new Error('refused');
+              output!.textContent = `value ${String((payload as { data?: { value?: unknown } }).data?.value)}`;
+            }),
+          );
+        },
+        unmount() {
+          output?.remove();
+        },
+      };
+    };
+
+    it.each([
+      ['its own request failed', [titled(CELLS[3], 'Fetched')], '/api/demo/teams/goals', false, ['value null']],
+      ['its shared request failed', [CELLS[0], CELLS[1]], '/api/demo/ci/outcomes?period=30d', false, ['value 30', 'value 30']],
+      ['its widget refused the data', [titled(CELLS[3], 'Fetched')], undefined, true, ['value null']],
+    ])('runs a kept cell again on a reload when %s', async (_failure, cells, refusedPath, refusesData, drawn) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      let failing = true;
+      const { view, sent, reloadWith } = await showServed(cells, undefined, {
+        entries: { ...entriesWithValues, [METRIC]: refusingWhile(() => failing && refusesData) },
+        refuses: (path) => failing && path === refusedPath,
+      });
+      await waitFor(() => expect(screen.getAllByText(CANNOT)).toHaveLength(cells.length), { timeout: 5000 });
+      sent.length = 0;
+      failing = false;
+      reloadWith(cells);
+      await waitFor(() => expect(values(view.container)).toEqual(drawn), { timeout: 5000 });
+      expect(screen.queryByText(CANNOT)).toBeNull();
+      // The cells on one shared request send it once.
+      expect(sent).toEqual([refusedPath ?? '/api/demo/teams/goals']);
       view.unmount();
     }, 20_000);
 

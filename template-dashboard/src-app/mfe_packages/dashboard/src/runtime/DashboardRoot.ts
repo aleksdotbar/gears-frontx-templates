@@ -102,8 +102,8 @@ export interface DashboardRootOptions {
   /**
    * Keeps a shown dashboard on screen across a `reload()`. Its cells keep their frames until the new file loads; a cell
    * whose widget the new file serves unchanged keeps running and keeps its drawn widget, a changed widget runs again in
-   * its frame, a removed one leaves and a new one enters. Off by default: a reload shows the dashboard-level loader and
-   * runs every cell again.
+   * its frame, a removed one leaves and a new one enters. A cell that cannot be shown runs again. Off by default: a
+   * reload shows the dashboard-level loader and runs every cell again.
    */
   keepWhileReloading?: boolean;
 }

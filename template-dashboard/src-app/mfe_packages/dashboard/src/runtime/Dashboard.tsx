@@ -139,7 +139,7 @@ function LoadedDashboard({
 }: {
   root: DashboardRoot;
   dashboardId: string;
-  loaded: Extract<LoadOutcome, { ok: true }>;
+  loaded: Loaded;
   /** The root that loaded `loaded`: a new root shows the dashboard it loaded before until its own load ends. */
   loadedBy: DashboardRoot;
   texts?: DashboardTexts;
@@ -176,6 +176,8 @@ function LoadedDashboard({
   useEffect(() => {
     const atLoad = prefetched.current?.loaded !== loaded || prefetched.current.shared !== shared;
     prefetched.current = { loaded, shared };
+    // A load is a retry: a held answer that failed goes out again. The cells that run again ask for it only after this.
+    if (atLoad) shared.forgetFailures();
     loaded.dashboard.layout.cells.forEach((cell, index) => {
       for (const [widget, role] of [[cell.widget, 'cell'], [cell.larger_view, 'larger_view']] as const) {
         const run = widget && runs.get(widget.id);
@@ -203,7 +205,7 @@ function LoadedDashboard({
       layout={loaded.dashboard.layout}
       texts={texts ?? DEFAULT_DASHBOARD_TEXTS}
       renderCell={(cell, index) => (
-        <Cell root={root} dashboardId={dashboardId} cell={cell} index={index} failed={loaded.failed} shared={shared} values={current} texts={frameTexts} container={container} runs={runs} retry={retry} cellActions={cellActions} />
+        <Cell root={root} dashboardId={dashboardId} loaded={loaded} cell={cell} index={index} shared={shared} values={current} texts={frameTexts} container={container} runs={runs} retry={retry} cellActions={cellActions} />
       )}
     />
   );
@@ -257,10 +259,13 @@ const keyOfValues = (values: VariableValues, names: readonly string[]) =>
     }),
   );
 
+type Loaded = Extract<LoadOutcome, { ok: true }>;
+
 /** Runs a widget through the root and gives back its state and the element that holds its container. */
 function useWidget(
   root: DashboardRoot,
   dashboardId: string,
+  loaded: Loaded,
   widget: WidgetInstance,
   role: Role,
   failure: string | undefined,
@@ -275,6 +280,9 @@ function useWidget(
   const binding = useMemo(() => root.bindingOf(instance, failure), [root, instance, failure]);
   // The first state the root reports, so a cell that sends no request never draws the loader, not even for one frame.
   const [state, setState] = useState<CellState | 'placing'>(() => (sendsRequest(binding) ? 'loading' : 'shown'));
+  // A new load of the dashboard is a retry for a cell that cannot be shown: a cell kept across a reload runs again.
+  const [attempt, setAttempt] = useState({ loaded, count: 0 });
+  if (attempt.loaded !== loaded) setAttempt({ loaded, count: state === 'cannot-be-shown' ? attempt.count + 1 : attempt.count });
   // True while the cannot-be-shown state came from a failed data request: the frame then offers a retry.
   const [retryable, setRetryable] = useState(false);
   // The kind of the failure while the cell is cannot-be-shown, for the frame's text.
@@ -306,7 +314,8 @@ function useWidget(
       if (runs.get(instance.id) === cell) runs.delete(instance.id);
       cell.leave();
     };
-  }, [root, dashboardId, instance, role, failure, shared, runs]);
+    // `attempt.count` starts a new run of a cell that could not be shown.
+  }, [root, dashboardId, instance, role, failure, shared, runs, attempt.count]);
   // Only a change of a variable this widget's request names re-runs it: the values of those variables are its key.
   const dependsOn = binding ? variablesOfBinding(binding, shared) : [];
   const dependencyKey = keyOfValues(values, dependsOn);
@@ -341,9 +350,9 @@ function useWidget(
 function Cell({
   root,
   dashboardId,
+  loaded,
   cell,
   index,
-  failed,
   shared,
   values,
   texts,
@@ -354,9 +363,10 @@ function Cell({
 }: {
   root: DashboardRoot;
   dashboardId: string;
+  /** The load whose cells the dashboard shows. */
+  loaded: Loaded;
   cell: DashboardCell;
   index: number;
-  failed: ReadonlyMap<string, string>;
   shared: SharedRequests;
   values: VariableValues;
   texts: FrameTexts;
@@ -365,7 +375,7 @@ function Cell({
   retry: (widgetId: string) => void;
   cellActions?: DashboardProps['cellActions'];
 }) {
-  const { state, slot, retryable, failureKind, loader } = useWidget(root, dashboardId, cell.widget, 'cell', failed.get(slotOf(index, 'cell')), shared, values, runs);
+  const { state, slot, retryable, failureKind, loader } = useWidget(root, dashboardId, loaded, cell.widget, 'cell', loaded.failed.get(slotOf(index, 'cell')), shared, values, runs);
   const [open, setOpen] = useState(false);
   // A frameless cell has no button to open a larger view; one that names a larger view failed its registration.
   const frame = cell.frame !== false;
@@ -394,9 +404,10 @@ function Cell({
                 <LargerView
                   root={root}
                   dashboardId={dashboardId}
+                  loaded={loaded}
                   widget={larger}
                   title={largerTitle}
-                  failure={failed.get(slotOf(index, 'larger_view'))}
+                  failure={loaded.failed.get(slotOf(index, 'larger_view'))}
                   shared={shared}
                   values={values}
                   texts={texts}
@@ -419,6 +430,7 @@ function Cell({
 function LargerView({
   root,
   dashboardId,
+  loaded,
   widget,
   title,
   failure,
@@ -430,6 +442,7 @@ function LargerView({
 }: {
   root: DashboardRoot;
   dashboardId: string;
+  loaded: Loaded;
   widget: WidgetInstance;
   /** The overlay's title, for the retry button's name. */
   title: string;
@@ -440,7 +453,7 @@ function LargerView({
   runs: Map<string, CellRun>;
   retry: (widgetId: string) => void;
 }) {
-  const { state, slot, retryable, failureKind, loader } = useWidget(root, dashboardId, widget, 'larger_view', failure, shared, values, runs);
+  const { state, slot, retryable, failureKind, loader } = useWidget(root, dashboardId, loaded, widget, 'larger_view', failure, shared, values, runs);
   const shown = state === 'placing' ? 'shown' : state;
   // Inside the dialog too, a retry keeps focus in place: on this wrapper while it loads, then on the new button or here.
   const focus = useRetryFocus(shown, retryable ? () => retry(widget.id) : undefined);
