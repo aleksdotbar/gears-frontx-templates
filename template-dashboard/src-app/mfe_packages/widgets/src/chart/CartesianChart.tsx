@@ -14,7 +14,7 @@ import { PlotTooltipContent } from './tooltip';
 import { FILL, pickIndexOf, TICK, TICK_CHAR_WIDTH, TICK_TEXT_HEIGHT } from './chrome';
 import type { ValuesTable } from './DataView';
 import { isCompact, isLaidOut, useElementSize } from './size';
-import { cutTicks, durationZeroTick } from './ticks';
+import { cutTicks, durationTicks, durationZeroTick } from './ticks';
 
 // A bar gets its value written above it from this width up, in `auto` mode.
 const MIN_LABELLED_BAR = 28;
@@ -536,11 +536,9 @@ export function CartesianChart({
     percent && data.series.some((series, index) => optionOf(series.name)?.stack_group !== undefined && typeOf(series.name) !== 'scatter' && (onSecondary(index) ? 'secondary' : 'primary') === side);
   const valueTickText = (side: 'primary' | 'secondary') => (value: number) =>
     side === 'primary' ? (durationZeroTick(value, value_format, locale) ?? formatValue(value, value_format, locale, 'compact')) : `${formatValue(value, undefined, locale, 'compact')}${unit}`;
-  const valueAxisWidth = (side: 'primary' | 'secondary') => {
+  // The lowest and the highest value an axis draws, from 0 unless the chart is scatter only or the axis is log; null for none.
+  const extentOf = (side: 'primary' | 'secondary'): [number, number] | null => {
     const options = side === 'primary' ? render.y_axis : render.y_axis_secondary;
-    const title = options?.label ? AXIS_TITLE : 0;
-    const base = side === 'primary' ? PRIMARY_AXIS_WIDTH : SECONDARY_AXIS_WIDTH;
-    if (percentAxis(side)) return base + title;
     const values: number[] = [];
     const sums = new Map<string, number>();
     data.series.forEach((series, index) => {
@@ -560,13 +558,27 @@ export function CartesianChart({
     });
     for (const line of render.reference_lines ?? []) if ((line.axis ?? 'y') === (side === 'primary' ? 'y' : 'y_secondary') && typeof line.value === 'number') values.push(line.value);
     const drawn = [...values, ...sums.values()].filter(Number.isFinite);
-    if (drawn.length === 0) return base + title;
-    const log = options?.type === 'log';
-    const fromZero = !scatterOnly && !log;
+    if (drawn.length === 0) return null;
+    const fromZero = !scatterOnly && options?.type !== 'log';
     const low = drawn.reduce((min, value) => Math.min(min, value), fromZero ? 0 : Infinity);
     const high = drawn.reduce((max, value) => Math.max(max, value), fromZero ? 0 : -Infinity);
+    return [low, high];
+  };
+  // A duration value axis ticks at whole steps of the duration; null for any other axis, which Recharts ticks itself.
+  const primaryExtent = extentOf('primary');
+  const durationAxisTicks = percentAxis('primary') || render.y_axis?.type === 'log' || !primaryExtent ? null : durationTicks(primaryExtent[0], primaryExtent[1], value_format);
+  const durationAxis = durationAxisTicks ? { ticks: durationAxisTicks, domain: [durationAxisTicks[0], durationAxisTicks[durationAxisTicks.length - 1]] } : {};
+  const valueAxisWidth = (side: 'primary' | 'secondary') => {
+    const options = side === 'primary' ? render.y_axis : render.y_axis_secondary;
+    const title = options?.label ? AXIS_TITLE : 0;
+    const base = side === 'primary' ? PRIMARY_AXIS_WIDTH : SECONDARY_AXIS_WIDTH;
+    if (percentAxis(side)) return base + title;
+    const extent = side === 'primary' ? primaryExtent : extentOf(side);
+    if (!extent) return base + title;
+    const [low, high] = extent;
+    const log = options?.type === 'log';
     // INVARIANT: 5 and true are the YAxis defaults of tickCount and allowDecimals, so these are the ticks Recharts draws.
-    const ticks = log ? [low, high] : getNiceTickValues([low, high], 5, true);
+    const ticks = (side === 'primary' ? durationAxisTicks : null) ?? (log ? [low, high] : getNiceTickValues([low, high], 5, true));
     const longest = ticks.reduce((most, value) => Math.max(most, valueTickText(side)(value).length), 0);
     return Math.max(base, Math.min(Math.ceil(longest * TICK_CHAR_WIDTH) + VALUE_TICK_GAP, Math.round(width / 3))) + title;
   };
@@ -629,6 +641,7 @@ export function CartesianChart({
     const edge = sized ? Math.ceil(Math.sqrt(bubbles.largest / Math.PI)) + 1 : 0;
     const bubblePadding = { x: { left: edge, right: edge }, y: { top: edge, bottom: edge } };
     const firstOverhang = xs.length > 0 ? overhangOf(tickText(xs.reduce((min, x) => Math.min(min, x), Infinity)).length) : 0;
+    const xTicks = axis === 'value' && xs.length > 0 ? durationTicks(xs.reduce((min, x) => Math.min(min, x), Infinity), xs.reduce((max, x) => Math.max(max, x), -Infinity), xFormat) : null;
     return (
       <div ref={measure} className={styles.fill} role="figure" aria-label={label}>
         <ChartShell
@@ -645,7 +658,7 @@ export function CartesianChart({
             <ChartContainer config={config} style={FILL}>
               <ScatterChart margin={{ top: 8, right: 8, bottom: 0, left: firstOverhang }}>
                 <CartesianGrid />
-                <XAxis type="number" dataKey="x" name={xLabel} domain={axis === 'value' ? ['auto', 'auto'] : ['dataMin', 'dataMax']} padding={bubblePadding.x} tickLine={false} axisLine={false} tickFormatter={(value: number) => tickText(value)} height={xAxisHeight(table.rows.reduce((max, row) => Math.max(max, tickText(row[1 + shift]).length), 0))} label={titleOf(render.x_axis?.label, 'x')} {...xTick} />
+                <XAxis type="number" dataKey="x" name={xLabel} domain={xTicks ? [xTicks[0], xTicks[xTicks.length - 1]] : axis === 'value' ? ['auto', 'auto'] : ['dataMin', 'dataMax']} ticks={xTicks ?? undefined} padding={bubblePadding.x} tickLine={false} axisLine={false} tickFormatter={(value: number) => tickText(value)} height={xAxisHeight(table.rows.reduce((max, row) => Math.max(max, tickText(row[1 + shift]).length), 0))} label={titleOf(render.x_axis?.label, 'x')} {...xTick} />
                 <YAxis
                   yAxisId="primary"
                   tick={ONE_LINE_TICK}
@@ -660,6 +673,7 @@ export function CartesianChart({
                   domain={['auto', 'auto']}
                   padding={bubblePadding.y}
                   tickFormatter={valueTickText('primary')}
+                  {...durationAxis}
                 />
                 {scatterSecondary ? (
                   <YAxis
@@ -943,6 +957,7 @@ export function CartesianChart({
       scale: log ? ('log' as const) : ('auto' as const),
       domain: percentAxis(side) ? [0, 1] : log ? ['auto', 'auto'] : undefined,
       tickFormatter: (value: number) => (percentAxis(side) ? formatShare(share, value) : valueTickText(side)(value)),
+      ...(side === 'primary' ? durationAxis : {}),
     };
     if (horizontal)
       return (

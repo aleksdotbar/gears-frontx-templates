@@ -405,7 +405,8 @@ describe('cartesian_chart', () => {
     const rows = within(alternative('Lead time')).getAllByRole('row', { hidden: true });
     expect(rows.slice(1).map((row) => row.textContent)).toEqual(['Mon2d 4h', 'Tue3h 30m']);
     const ticks = [...container.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value')].map((tick) => tick.textContent);
-    expect(ticks).toEqual(['0', '15h', '1d 6h', '1d 21h', '2d 12h']);
+    // The ticks fall on whole steps of the duration: 12 hours here, never a step such as 15 hours.
+    expect(ticks).toEqual(['0', '12h', '1d', '1d 12h', '2d', '2d 12h']);
   });
 
   it('shows the empty state and its own cannot-be-shown state', () => {
