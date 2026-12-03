@@ -1972,12 +1972,33 @@ describe('variables from the host', () => {
       expect(screen.getByText('Changed')).toBe(before.changed);
       expect(screen.queryByText('Removed')).toBeNull();
       expect([...sent].sort()).toEqual(['/api/demo/repos/edited?period=7d', '/api/demo/teams/added']);
-      // A reload with no dashboard on screen releases the extensions the kept dashboard held.
+      // The new file releases the extension of the removed widget and keeps the others.
       const kept = extensionIdOf(KEPT.widget.id, 'cell', METRIC);
+      await waitFor(() => expect(root.registry!.getExtension(extensionIdOf(REMOVED.widget.id, 'cell', METRIC))).toBeUndefined(), { timeout: 5000 });
       expect(root.registry!.getExtension(kept)).toBeDefined();
+      expect(root.registry!.getExtension(extensionIdOf(EDITED.widget.id, 'cell', METRIC))).toBeDefined();
+      // A reload with no dashboard on screen releases the extensions the kept dashboard held.
       view.unmount();
       root.reload();
       await waitFor(() => expect(root.registry!.getExtension(kept)).toBeUndefined(), { timeout: 5000 });
+    }, 20_000);
+
+    it('keeps the extension of a widget that a kept dashboard runs when the release of another dashboard names it too', async () => {
+      const OTHER_ID = VARIABLES_ID.replace(/[0-9a-f]{4}$/, 'aaaa');
+      const file = fileOf(undefined, [KEPT]);
+      const { host } = countingHost({ ...file, instances: [...file.instances, { id: OTHER_ID, title: 'Other', layout: { cells: [KEPT] } }] });
+      const root = new DashboardRoot({ host, entries: entriesWithValues, origin: 'http://localhost', keepWhileReloading: true });
+      // The other dashboard runs the widget first and leaves: its extensions stay registered for a return.
+      const other = render(<PeriodHost root={root} dashboardId={OTHER_ID} theme="light" language="en" />);
+      await waitFor(() => expect(values(other.container)).toEqual(['value null']), { timeout: 5000 });
+      other.unmount();
+      const view = render(<PeriodHost root={root} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+      await waitFor(() => expect(values(view.container)).toEqual(['value null']), { timeout: 5000 });
+      act(() => root.reload());
+      await settle();
+      expect(root.registry!.getExtension(extensionIdOf(KEPT.widget.id, 'cell', METRIC))).toBeDefined();
+      expect(values(view.container)).toEqual(['value null']);
+      view.unmount();
     }, 20_000);
 
     const FIRST = titled(CELLS[2], 'First');
