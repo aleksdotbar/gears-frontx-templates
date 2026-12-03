@@ -115,6 +115,21 @@ describe('formatValue', () => {
     expect(formatValue(value, { value_type: 'duration', unit, compound: true, compound_from: from }, 'en')).toBe(text);
   });
 
+  it.each<[number, 'd' | 'h' | 'min' | 's', 'd' | 'h' | 'min' | 's', string]>([
+    [52, 'h', 'h', '52h'],
+    [16078.5, 'h', 'h', '16,078h 30m'],
+    [0.5, 'h', 'h', '30m'],
+    [400, 's', 'h', '6m 40s'],
+    [45, 's', 'h', '45s'],
+    [983_640, 's', 'h', '273h 14m'],
+    [2.5, 'd', 'h', '60h'],
+    [0.25, 's', 'h', '250ms'],
+    [-90, 'min', 'h', '-1h 30m'],
+    [100_000, 's', 'min', '1,666m 40s'],
+  ])('writes %d %s with compound_max %s as its two largest parts, the largest no larger than that part: %s', (value, unit, max, text) => {
+    expect(formatValue(value, { value_type: 'duration', unit, compound: true, compound_max: max }, 'en')).toBe(text);
+  });
+
   it('writes a compound duration whose milliseconds overflow in its own unit', () => {
     expect(formatValue(1e305, { value_type: 'duration', unit: 'd', compound: true }, 'en')).toBe(formatValue(1e305, { value_type: 'duration', unit: 'd' }, 'en'));
   });
