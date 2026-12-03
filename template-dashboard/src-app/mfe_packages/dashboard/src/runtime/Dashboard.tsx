@@ -295,7 +295,8 @@ function useWidget(
   const widgetKey = useMemo(() => JSON.stringify(widget), [widget]);
   // `widgetKey` stands for `widget`.
   const instance = useMemo(() => widget, [widgetKey]);
-  const binding = useMemo(() => root.bindingOf(instance, failure), [root, instance, failure]);
+  // `loaded` stands for the types the root holds: a cell shown before a new root loaded its file reads its binding again.
+  const binding = useMemo(() => root.bindingOf(instance, failure), [root, instance, failure, loaded]);
   // The first state the root reports, so a cell that sends no request never draws the loader, not even for one frame.
   const [state, setState] = useState<CellState | 'placing'>(() => (sendsRequest(binding) ? 'loading' : 'shown'));
   // A new load of the dashboard is a retry for a cell that cannot be shown: a cell kept across a reload runs again.

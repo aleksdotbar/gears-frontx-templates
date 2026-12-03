@@ -1399,6 +1399,19 @@ describe('variables from the host', () => {
     expect([...second.sent].sort()).toEqual(['/api/demo/ci/outcomes?period=30d', '/api/demo/teams/goals']);
   }, 15_000);
 
+  it('re-runs a cell on a variable switch after a new root with the same dashboard id loads it', async () => {
+    const first = countingHost(fileOf(undefined, [CELLS[2]]));
+    const view = render(<PeriodHost root={new DashboardRoot({ host: first.host, entries: entriesWithValues, origin: 'http://localhost' })} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+    await waitFor(() => expect(values(view.container)).toEqual(['value 30']), { timeout: 5000 });
+    const second = countingHost(fileOf(undefined, [CELLS[2]]));
+    view.rerender(<PeriodHost root={new DashboardRoot({ host: second.host, entries: entriesWithValues, origin: 'http://localhost' })} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+    await second.received('/api/demo/repos/activity?period=30d');
+    await waitFor(() => expect(values(view.container)).toEqual(['value 30']), { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    await waitFor(() => expect(values(view.container)).toEqual(['value 7']), { timeout: 5000 });
+    expect(second.sent).toEqual(['/api/demo/repos/activity?period=30d', '/api/demo/repos/activity?period=7d']);
+  }, 15_000);
+
   it('does not prefetch the shared source of a widget that failed its own registration', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     // An extra field breaks the binding form, so the widget fails its own registration with its source still named.
