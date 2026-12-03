@@ -109,6 +109,9 @@ export function checkHeatmap(render: HeatmapRender, data?: HeatmapData): string 
   if (min_value !== null && min_value !== undefined && max_value !== null && max_value !== undefined && min_value > max_value)
     return `heatmap: min_value ${min_value} is greater than max_value ${max_value}`;
   // @cpt-end:cpt-frontx-dashboard-algo-widget-catalog-heatmap-checks:p2:inst-wc-heat-min-max
+  // @cpt-begin:cpt-frontx-dashboard-algo-widget-catalog-heatmap-checks:p2:inst-wc-heat-quantile
+  if (render.color_scale === 'quantile' && (min_value != null || max_value != null)) return 'heatmap: min_value and max_value apply only to a linear color_scale';
+  // @cpt-end:cpt-frontx-dashboard-algo-widget-catalog-heatmap-checks:p2:inst-wc-heat-quantile
   const calendar = render.mode === 'calendar';
   // @cpt-begin:cpt-frontx-dashboard-algo-widget-catalog-heatmap-checks:p2:inst-wc-heat-week-start
   if (!calendar && render.week_start !== undefined) return `heatmap: week_start applies only in calendar mode, and the mode is ${render.mode ?? 'matrix'}`;
@@ -125,6 +128,13 @@ export function checkHeatmap(render: HeatmapRender, data?: HeatmapData): string 
   if (calendar && (data?.x_order !== undefined || data?.y_order !== undefined)) return 'heatmap: x_order and y_order apply only in matrix mode';
   // @cpt-end:cpt-frontx-dashboard-algo-widget-catalog-heatmap-checks:p2:inst-wc-heat-order
   return null;
+}
+
+/** Each distinct value's place on a quantile scale, from 0 for the lowest to 1 for the highest; a single value is at 1. */
+function rankPlacesOf(values: number[]) {
+  const distinct = [...new Set(values)].sort((a, b) => a - b);
+  const last = distinct.length - 1;
+  return new Map(distinct.map((value, rank) => [value, last > 0 ? rank / last : 1] as const));
 }
 
 /** The categories in draw order: the listed ones in list order, then the other delivered ones in their first appearance, each once. */
@@ -232,8 +242,11 @@ export function Heatmap({
   // 0; otherwise a value at or above the point is at 1 (all delivered values equal, or only max_value set) and one
   // below it at 0.
   const onlyMin = render.min_value != null && render.max_value == null;
+  // A quantile scale places a value by its rank among the distinct delivered values, so one outlier does not push
+  // every other value to the floor. One distinct value is at 1, as on a linear scale of one point.
+  const ranks = render.color_scale === 'quantile' ? rankPlacesOf(delivered) : null;
   const placeOf = (value: number) =>
-    halfSpan > 0 ? Math.min(1, Math.max(0, (value / 2 - scaleMin / 2) / halfSpan)) : !onlyMin && value >= scaleMax ? 1 : 0;
+    ranks ? (ranks.get(value) ?? 0) : halfSpan > 0 ? Math.min(1, Math.max(0, (value / 2 - scaleMin / 2) / halfSpan)) : !onlyMin && value >= scaleMax ? 1 : 0;
   const mixOf = (value: number) => Math.round(FLOOR_MIX + (100 - FLOOR_MIX) * placeOf(value));
   const shown = (value: number | null) => formatValue(value, value_format, locale);
 

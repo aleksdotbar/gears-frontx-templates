@@ -248,6 +248,8 @@ export interface HeatmapRender {
   max_value?: number | null;
   /** Whether to show each cell's value inside the cell. */
   show_cell_values?: boolean;
+  /** `linear` (the default) places a value by its distance from the scale ends; `quantile` by its rank among the delivered values. */
+  color_scale?: 'linear' | 'quantile';
   /** `matrix` (the default) draws x by y categories; `calendar` draws one tile per day, weeks by weekdays. */
   mode?: 'matrix' | 'calendar';
   /** Calendar mode only: the weekday each week column starts on; Monday when absent. */
