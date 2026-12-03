@@ -1037,6 +1037,37 @@ describe('cartesian_chart point_labels', () => {
     const { container } = render(<CartesianChart payload={{ render: { series, point_labels: 'always' }, data }} />);
     expect(labelsOf(container).sort((a, b) => a.x - b.x).map((label) => label.text)).toEqual(['15', '9', '8']);
   });
+
+  it('writes the labels of a line by its series option in place of the chart point_labels', () => {
+    const data: CartesianData = {
+      series: [
+        { name: 'this', points: [{ x: 'Mon', y: 12 }, { x: 'Tue', y: 9 }, { x: 'Wed', y: 7 }] },
+        { name: 'before', points: [{ x: 'Mon', y: 30 }, { x: 'Tue', y: 31 }, { x: 'Wed', y: 32 }] },
+      ],
+    };
+    const texts = (chart?: CartesianRender['point_labels'], before?: CartesianRender['point_labels']) => {
+      const series = [{ name: 'this', type: 'line' as const }, { name: 'before', type: 'line' as const, ...(before ? { point_labels: before } : {}) }];
+      const { container } = render(<CartesianChart payload={{ render: { series, ...(chart ? { point_labels: chart } : {}) }, data }} />);
+      const written = labelsOf(container).map((label) => label.text).sort();
+      cleanup();
+      return written;
+    };
+    expect(texts('always', 'never')).toEqual(['12', '7', '9']);
+    expect(texts(undefined, 'always')).toEqual(['30', '31', '32']);
+    expect(texts('always')).toEqual(['12', '30', '31', '32', '7', '9']);
+  });
+
+  it('keeps a stacked area on the chart point_labels whatever its series option says', () => {
+    const data: CartesianData = {
+      series: [
+        { name: 'web', points: [{ x: 'Mon', y: 12 }, { x: 'Tue', y: 9 }] },
+        { name: 'api', points: [{ x: 'Mon', y: 3 }, { x: 'Tue', y: 1 }] },
+      ],
+    };
+    const series = data.series.map((one) => ({ name: one.name!, type: 'area' as const, stack_group: 'all', point_labels: 'always' as const }));
+    const { container } = render(<CartesianChart payload={{ render: { series }, data }} />);
+    expect(labelsOf(container)).toEqual([]);
+  });
 });
 
 describe('cartesian_chart label_decimals', () => {
