@@ -37,3 +37,28 @@ describe('cartesian_chart category ticks under tick_labels auto', () => {
     expect(tickNames(ticks[ticks.length - 1], categories[categories.length - 1]), `the last tick names ${categories[categories.length - 1]}: ${ticks[ticks.length - 1]}`).toBe(true);
   });
 });
+
+describe('cartesian_chart category ticks under tick_labels all', () => {
+  const NAMES = Array.from({ length: 40 }, (_, index) => `repo-${index + 1}`);
+
+  it('names every category of a horizontal chart and writes every value, in a chart as tall as its categories need', () => {
+    const chart: CartesianRender = { orientation: 'horizontal', value_labels: 'always', series: [{ name: 'Runs', type: 'bar' }] };
+    const every = render(<CartesianChart payload={{ render: { ...chart, x_axis: { tick_labels: 'every' } }, data: dataOf(NAMES) }} />);
+    expect(ticksOf(every.container, 'y').length, 'every thins the names in the 320 px chart').toBeLessThan(NAMES.length);
+    every.unmount();
+
+    const { container } = render(<CartesianChart payload={{ render: { ...chart, x_axis: { tick_labels: 'all' } }, data: dataOf(NAMES) }} />);
+    expect(ticksOf(container, 'y')).toEqual(NAMES);
+    expect(container.querySelectorAll('.recharts-label-list text, .recharts-label-list .recharts-text').length, 'every bar has its value').toBe(NAMES.length);
+    // Each category takes the height of a value label and its gap, and the value axis its own; the cell scrolls.
+    const figure = container.querySelector<HTMLElement>('[role="figure"]')!;
+    expect(figure.style.minBlockSize).toBe(`${NAMES.length * 16 + 30 + 8}px`);
+  });
+
+  it('labels a vertical chart as every does, and sets no height of its own', () => {
+    const { container } = render(<CartesianChart payload={{ render: { x_axis: { tick_labels: 'all' }, series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(DAYS) }} />);
+    expect(container.querySelector<HTMLElement>('[role="figure"]')!.style.minBlockSize).toBe('');
+    const every = render(<CartesianChart payload={{ render: { x_axis: { tick_labels: 'every' }, series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(DAYS) }} />);
+    expect(ticksOf(container, 'x')).toEqual(ticksOf(every.container, 'x'));
+  });
+});

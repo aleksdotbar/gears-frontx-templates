@@ -47,9 +47,10 @@ export interface CartesianRender {
     /**
      * `auto` skips labels that would collide and keeps the first and the last category labelled; `every` labels every
      * category, thinning out only when they cannot fit. On a category axis either first cuts a level label longer than
-     * its room with an ellipsis.
+     * its room with an ellipsis. `all` names every category of a horizontal chart, which grows as tall as its
+     * categories need; on a vertical chart it labels as `every`.
      */
-    tick_labels?: 'auto' | 'every';
+    tick_labels?: 'auto' | 'every' | 'all';
     /** `auto` turns the ticks of a category axis only as far as each category needs to keep its whole label: 0, then -45, then -90; when none fits, the turn that labels more categories. */
     tick_angle?: 0 | -45 | -90 | 'auto';
   };

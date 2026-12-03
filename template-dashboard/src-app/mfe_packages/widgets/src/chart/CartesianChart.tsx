@@ -837,7 +837,7 @@ export function CartesianChart({
   const barSlots = new Set(data.series.map((series, index) => (typeOf(series.name) === 'bar' ? (optionOf(series.name)?.stack_group ?? `s${index}`) : null)).filter(Boolean)).size;
   // A rotated label runs left of its tick: the first category's label can pass the y axis, so the chart keeps that room and the plot is narrower by it.
   const firstLabel = rows.length > 0 ? Math.min(tickText(rows[0].x ?? null).length, axis === 'category' ? turnedChars : Infinity) : 0;
-  const every = axis === 'category' && render.x_axis?.tick_labels === 'every';
+  const every = axis === 'category' && (render.x_axis?.tick_labels === 'every' || render.x_axis?.tick_labels === 'all');
   const categoryLabels = axis === 'category' ? rows.map((row) => tickText(row.x ?? null)) : [];
   // Without bars the first and the last category tick stand on the plot's edges, and their labels run past them.
   const edgeTicks = !horizontal && axis === 'category' && bands === 0 && rows.length > 1;
@@ -856,8 +856,13 @@ export function CartesianChart({
   // A value axis along a horizontal chart is as tall as its ticks, and its own title when it has one.
   const valueAxisHeight = (side: 'primary' | 'secondary') => 30 + ((side === 'primary' ? render.y_axis : render.y_axis_secondary)?.label ? AXIS_TITLE : 0);
   const plotWidth = horizontal ? width - categoryWidth - 8 : levelPlotWidth - leftOverhang - rightOverhang;
+  const valueAxesHeight = valueAxisHeight('primary') + (secondary ? valueAxisHeight('secondary') : 0) + 8;
+  // `all` names every category of a horizontal chart: each takes a tick line, or a value label and its gap when bars
+  // write values, so the chart is as tall as its categories need and its cell scrolls.
+  const categoryRoom = barSlots > 0 && (render.value_labels ?? 'never') !== 'never' ? VALUE_LABEL_HEIGHT + VALUE_LABEL_GAP : TICK_TEXT_HEIGHT;
+  const namedHeight = horizontal && render.x_axis?.tick_labels === 'all' ? rows.length * categoryRoom + valueAxesHeight : 0;
   // A horizontal bar's thickness: its share of the plot's height.
-  const plotHeight = height - valueAxisHeight('primary') - (secondary ? valueAxisHeight('secondary') : 0) - 8;
+  const plotHeight = Math.max(height, namedHeight) - valueAxesHeight;
   const barWidth = barSlots > 0 && rows.length > 0 ? Math.min(((horizontal ? plotHeight : plotWidth) * 0.8) / rows.length / barSlots, render.max_bar_width ?? Infinity) : 0;
   const labels = render.value_labels ?? 'never';
   // A horizontal bar needs the height of its value's line, a vertical one the width of a value.
@@ -991,7 +996,7 @@ export function CartesianChart({
   };
 
   return (
-    <div ref={measure} className={styles.fill} role="figure" aria-label={label}>
+    <div ref={measure} className={styles.fill} role="figure" aria-label={label} style={namedHeight > 0 ? { minBlockSize: namedHeight } : undefined}>
       <ChartShell
         drillDown={render.drill_down === true}
         pick={pick}
