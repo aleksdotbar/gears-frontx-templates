@@ -12,7 +12,7 @@ import {
   type PickedMark,
   type WidgetInstance,
 } from '../contract';
-import { CellFailure, RequestFailed, SharedRequests, formOf, runBinding, type Binding, type BindingResult, type VariableValues } from './binding';
+import { CellFailure, RequestFailed, SharedRequests, formOf, runBinding, sendsRequest, type Binding, type BindingResult, type VariableValues } from './binding';
 import { withTimeout, type DashboardHost } from './host';
 import { extensionIdOf, renderStampIdOf, stampIdOf, type Role } from './ids';
 import { effectiveTraits, escapeControls, registerBundle, registerDashboard, registerServedFile, renderTypeOf, typeOfWidget, type FileOutcome } from './register';
@@ -391,7 +391,7 @@ export class DashboardRoot {
       }
     };
     const binding = this.bindingOf(widget, failure);
-    update({ state: !failure && binding && formOf(binding) !== 'static' ? 'loading' : 'shown' });
+    update({ state: sendsRequest(binding) ? 'loading' : 'shown' });
 
     const run = async () => {
       if (!registry) return fail('registration', 'the widgets domain was rejected at start');
@@ -498,7 +498,7 @@ export class DashboardRoot {
         current = next;
         // A cell with no request, or one that failed before its extension was ready, has nothing to re-run; a cell
         // whose binding has not started yet starts it with `current`.
-        if (!live || ended || !binding || formOf(binding) === 'static' || latest === undefined) return;
+        if (!live || ended || !sendsRequest(binding) || latest === undefined) return;
         latest = start(next);
         update({ state: 'loading' });
         if (deliver) void deliver(latest.data, latest.run);

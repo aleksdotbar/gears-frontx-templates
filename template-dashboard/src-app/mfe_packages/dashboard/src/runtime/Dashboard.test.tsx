@@ -1861,6 +1861,54 @@ describe('variables from the host', () => {
     expect(errors.mock.calls.filter(([line]) => String(line).includes('the render_widget chain ended in fallback'))).toHaveLength(1);
     expect(calls).toBe(1);
   }, 15_000);
+
+  /** The frame of every loader that appears in the page from now on: a cell's frame, or null for the dashboard-level loader. */
+  const watchLoaders = () => {
+    const frames: (Element | null)[] = [];
+    const placing: HTMLElement[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof HTMLElement)) continue;
+          for (const status of [node, ...node.querySelectorAll<HTMLElement>('[role="status"]')].filter((each) => each.getAttribute('role') === 'status')) {
+            frames.push(status.closest('[data-cell-frame]'));
+            // The placing loader is the one absolutely placed over the widget's slot.
+            if (status.parentElement?.style.position === 'absolute') placing.push(status.parentElement);
+          }
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return { frames, placing, stop: () => observer.disconnect() };
+  };
+  const markdownId = demo.layout.cells.find((cell) => cell.widget.id.includes('.markdown_card.'))!.widget.id;
+  const heading = { size: 'large', frame: false, widget: { id: markdownId, render: { body: '## Section' } } };
+  const titled = (cell: (typeof CELLS)[number], title: string) => ({ ...cell, widget: { ...cell.widget, title } });
+
+  describe('a cell that sends no request', () => {
+    it('never draws a loader, framed or frameless, while a cell with a request draws its own', async () => {
+      const fixed = titled(cellOf('b005', { params: { value: 4 }, transform: "{'value': params.value}" }), 'Fixed');
+      const { host } = countingHost(fileOf(undefined, [heading, fixed, titled(CELLS[3], 'Fetched')]));
+      const loaders = watchLoaders();
+      const { container } = render(<PeriodHost root={new DashboardRoot({ host, entries: entriesWithValues, origin: 'http://localhost' })} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+      await waitFor(() => expect(values(container)).toEqual([expect.stringMatching(/^theme light/), 'value 4', 'value null']), { timeout: 5000 });
+      loaders.stop();
+      const named = (frame: Element | null) => frame?.getAttribute('aria-label') ?? frame?.getAttribute('data-cell-frame');
+      expect(loaders.frames.filter((frame) => named(frame) === 'none' || named(frame) === 'Fixed')).toEqual([]);
+      expect(loaders.frames.some((frame) => named(frame) === 'Fetched')).toBe(true);
+    }, 15_000);
+
+    it('keeps the loader of a frameless cell that places its widget inside the cell', async () => {
+      const { title: _title, description: _description, ...widget } = CELLS[3].widget as (typeof CELLS)[number]['widget'] & { title?: string; description?: string };
+      const { host } = countingHost(fileOf(undefined, [{ ...CELLS[3], size: 'large', frame: false, widget }]));
+      const loaders = watchLoaders();
+      const { container } = render(<PeriodHost root={new DashboardRoot({ host, entries: entriesWithValues, origin: 'http://localhost' })} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+      await waitFor(() => expect(values(container)).toEqual(['value null']), { timeout: 5000 });
+      loaders.stop();
+      expect(loaders.placing.length).toBeGreaterThan(0);
+      expect(loaders.placing.map((loader) => loader.style.overflow)).toEqual(loaders.placing.map(() => 'hidden'));
+    }, 15_000);
+  });
 });
 
 // The host learns why each cell failed through the root's onFailure hook; the viewer sees what they saw without it.

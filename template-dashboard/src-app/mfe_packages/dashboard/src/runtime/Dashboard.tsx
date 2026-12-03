@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { intlLocaleOf, kitScopeOf, type CellFailureKind, type DashboardCell, type WidgetInstance } from '../contract';
 import { DashboardArea, DEFAULT_DASHBOARD_TEXTS, type DashboardTexts } from '../DashboardArea';
 import { CellFrame, DEFAULT_FRAME_TEXTS, StateBody, useRetryFocus, type CellAction, type CellState, type FrameTexts } from '../frame/CellFrame';
-import { readValue, SharedRequests, UNREADABLE, variablesOfBinding, type VariableValues } from './binding';
+import { readValue, sendsRequest, SharedRequests, UNREADABLE, variablesOfBinding, type VariableValues } from './binding';
 import type { CellRun, DashboardRoot, LoadOutcome, MarkPick } from './DashboardRoot';
 import type { Role } from './ids';
 import { escapeControls, slotOf } from './register';
@@ -20,7 +20,8 @@ const SETTLE_MS = 80;
 const HIDDEN: CSSProperties = { display: 'none' };
 const SLOT: CSSProperties = { display: 'flex', flex: 1, flexDirection: 'column', minBlockSize: 0 };
 const PLACING_FRAME: CSSProperties = { ...SLOT, position: 'relative' };
-const PLACING_LOADER: CSSProperties = { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' };
+// The loader covers the slot and never paints past it: a frameless cell's slot has no height before its widget draws.
+const PLACING_LOADER: CSSProperties = { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' };
 
 /** The slot whose actions the root asks the host for: the widget instance a cell or its larger view shows. */
 export interface CellActionTarget {
@@ -248,7 +249,9 @@ function useWidget(
   runs: Map<string, CellRun>,
   slotId: string,
 ) {
-  const [state, setState] = useState<CellState | 'placing'>('loading');
+  const binding = useMemo(() => root.bindingOf(widget, failure), [root, widget, failure]);
+  // The first state the root reports, so a cell that sends no request never draws the loader, not even for one frame.
+  const [state, setState] = useState<CellState | 'placing'>(() => (sendsRequest(binding) ? 'loading' : 'shown'));
   // True while the cannot-be-shown state came from a failed data request: the frame then offers a retry.
   const [retryable, setRetryable] = useState(false);
   // The kind of the failure while the cell is cannot-be-shown, for the frame's text.
@@ -282,7 +285,6 @@ function useWidget(
     };
   }, [root, dashboardId, widget, role, failure, shared, runs, slotId]);
   // Only a change of a variable this widget's request names re-runs it: the values of those variables are its key.
-  const binding = useMemo(() => root.bindingOf(widget, failure), [root, widget, failure]);
   const dependsOn = binding ? variablesOfBinding(binding, shared) : [];
   const dependencyKey = keyOfValues(values, dependsOn);
   // The key the cell last ran with: StrictMode runs this effect twice on mount, and the second run, with the same key,
@@ -310,7 +312,7 @@ function useWidget(
       observer.disconnect();
     };
   }, [state, placement]);
-  return { state, slot, retryable, failureKind };
+  return { state, slot, retryable, failureKind, loader: sendsRequest(binding) };
 }
 
 function Cell({
@@ -340,7 +342,7 @@ function Cell({
   retry: (slotId: string) => void;
   cellActions?: DashboardProps['cellActions'];
 }) {
-  const { state, slot, retryable, failureKind } = useWidget(root, dashboardId, cell.widget, 'cell', failed.get(slotOf(index, 'cell')), shared, values, runs, slotOf(index, 'cell'));
+  const { state, slot, retryable, failureKind, loader } = useWidget(root, dashboardId, cell.widget, 'cell', failed.get(slotOf(index, 'cell')), shared, values, runs, slotOf(index, 'cell'));
   const [open, setOpen] = useState(false);
   // A frameless cell has no button to open a larger view; one that names a larger view failed its registration.
   const frame = cell.frame !== false;
@@ -387,7 +389,7 @@ function Cell({
           : undefined
       }
     >
-      <WidgetSlot state={state} slot={slot} texts={texts} />
+      <WidgetSlot state={state} slot={slot} texts={texts} loader={loader} />
     </CellFrame>
   );
 }
@@ -418,14 +420,14 @@ function LargerView({
   slotId: string;
   retry: (slotId: string) => void;
 }) {
-  const { state, slot, retryable, failureKind } = useWidget(root, dashboardId, widget, 'larger_view', failure, shared, values, runs, slotId);
+  const { state, slot, retryable, failureKind, loader } = useWidget(root, dashboardId, widget, 'larger_view', failure, shared, values, runs, slotId);
   const shown = state === 'placing' ? 'shown' : state;
   // Inside the dialog too, a retry keeps focus in place: on this wrapper while it loads, then on the new button or here.
   const focus = useRetryFocus(shown, retryable ? () => retry(slotId) : undefined);
   return (
     <div ref={focus.wrapper} tabIndex={-1} style={SLOT}>
       <StateBody state={shown} failure={failureKind} texts={texts} onRetry={focus.retry} title={title} retryRef={focus.button}>
-        <WidgetSlot state={state} slot={slot} texts={texts} />
+        <WidgetSlot state={state} slot={slot} texts={texts} loader={loader} />
       </StateBody>
     </div>
   );
@@ -433,15 +435,15 @@ function LargerView({
 
 /**
  * The element the widget's container goes into. While the root places it (`placing`), the slot already has its
- * full size so the widget draws at the cell's size, but stays hidden under the cell's loader until render_widget
- * has gone out.
+ * full size so the widget draws at the cell's size, but stays hidden until render_widget has gone out: under the
+ * cell's loader when the cell waits for a request (`loader`), and under nothing when it sends none.
  */
-function WidgetSlot({ state, slot, texts }: { state: CellState | 'placing'; slot: RefObject<HTMLDivElement | null>; texts: FrameTexts }) {
+function WidgetSlot({ state, slot, texts, loader }: { state: CellState | 'placing'; slot: RefObject<HTMLDivElement | null>; texts: FrameTexts; loader: boolean }) {
   const placing = state === 'placing';
   return (
     <div style={PLACING_FRAME}>
       <div ref={slot} style={placing ? { ...SLOT, visibility: 'hidden' } : SLOT} />
-      {placing ? (
+      {placing && loader ? (
         <div style={PLACING_LOADER}>
           <StateBody state="loading" texts={texts} />
         </div>
