@@ -1909,6 +1909,66 @@ describe('variables from the host', () => {
       expect(loaders.placing.map((loader) => loader.style.overflow)).toEqual(loaders.placing.map(() => 'hidden'));
     }, 15_000);
   });
+
+  describe('a reload of the root', () => {
+    const KEPT = titled(CELLS[3], 'Kept');
+    const CHANGED = titled(CELLS[2], 'Changed');
+    const REMOVED = titled(CELLS[0], 'Removed');
+    const ADDED = titled(cellOf('b006', { request: { method: 'GET', path: '/api/demo/teams/added' }, transform: "{'value': response.value}" }), 'Added');
+    const EDITED = { ...CHANGED, widget: { ...CHANGED.widget, data: { request: { method: 'GET', path: '/api/demo/repos/edited', variables: { period: 'period' } }, transform: "{'value': response.value}" } } };
+    const DASHBOARD_LOADING = 'Loading dashboard';
+
+    /** Shows the variables dashboard on a root whose served file the test edits, and reloads it with the edit. */
+    const showAndEdit = async (keepWhileReloading?: boolean) => {
+      let file = fileOf(undefined, [heading, KEPT, CHANGED, REMOVED]);
+      const { host: counting, sent } = countingHost(file);
+      const host: DashboardHost = { ...counting, loadFile: () => Promise.resolve(file) };
+      const root = new DashboardRoot({ host, entries: entriesWithValues, origin: 'http://localhost', keepWhileReloading });
+      const view = render(<PeriodHost root={root} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+      await waitFor(() => expect(values(view.container)).toEqual([expect.stringMatching(/^theme light/), 'value null', 'value 30', 'value 30']), { timeout: 5000 });
+      const before = { kept: screen.getByText('Kept'), changed: screen.getByText('Changed'), heading: view.container.querySelector('[data-cell-frame="none"]'), output: shadowOutput(view.container, KEPT.widget.id) };
+      sent.length = 0;
+      file = fileOf(undefined, [heading, KEPT, EDITED, ADDED]);
+      const loaders = watchLoaders();
+      act(() => root.reload());
+      expect(await screen.findByText('Added', {}, { timeout: 5000 })).toBeTruthy();
+      await waitFor(() => expect(values(view.container)).toEqual([expect.stringMatching(/^theme light/), 'value null', 'value 30', 'value null']), { timeout: 5000 });
+      loaders.stop();
+      return { root, view, sent, before, loaders };
+    };
+    /** The output a cell's widget writes into its shadow root. */
+    const shadowOutput = (container: HTMLElement, widgetId: string) =>
+      [...container.querySelectorAll<HTMLElement>('[data-widget-extension]')].find((each) => each.dataset.widgetExtension === extensionIdOf(widgetId, 'cell', METRIC))?.shadowRoot?.querySelector('output');
+
+    it('shows the dashboard-level loader and draws every cell again, without keepWhileReloading', async () => {
+      const { view, sent, before, loaders } = await showAndEdit();
+      expect(loaders.frames).toContain(null);
+      expect(screen.getByText('Kept')).not.toBe(before.kept);
+      expect(screen.getByText('Changed')).not.toBe(before.changed);
+      expect([...sent].sort()).toEqual(['/api/demo/repos/edited?period=30d', '/api/demo/teams/added', '/api/demo/teams/goals']);
+      view.unmount();
+    }, 20_000);
+
+    it('keeps the dashboard on screen under keepWhileReloading: only a changed or an added widget runs, and a removed one leaves', async () => {
+      const { root, view, sent, before, loaders } = await showAndEdit(true);
+      expect(loaders.frames.filter((frame) => frame === null)).toEqual([]);
+      expect(screen.queryByText(DASHBOARD_LOADING)).toBeNull();
+      // The unchanged widget keeps its frame, its run and its drawn widget.
+      expect(screen.getByText('Kept')).toBe(before.kept);
+      expect(shadowOutput(view.container, KEPT.widget.id)).toBe(before.output);
+      expect(view.container.querySelector('[data-cell-frame="none"]')).toBe(before.heading);
+      // The changed widget keeps its frame and runs again in it; the removed one is gone.
+      expect(screen.getByText('Changed')).toBe(before.changed);
+      expect(screen.queryByText('Removed')).toBeNull();
+      expect([...sent].sort()).toEqual(['/api/demo/repos/edited?period=30d', '/api/demo/teams/added']);
+      // A reload with no dashboard on screen releases the extensions the kept dashboard held.
+      const kept = extensionIdOf(KEPT.widget.id, 'cell', METRIC);
+      expect(root.registry!.getExtension(kept)).toBeDefined();
+      view.unmount();
+      root.reload();
+      await waitFor(() => expect(root.registry!.getExtension(kept)).toBeUndefined(), { timeout: 5000 });
+    }, 20_000);
+  });
 });
 
 // The host learns why each cell failed through the root's onFailure hook; the viewer sees what they saw without it.

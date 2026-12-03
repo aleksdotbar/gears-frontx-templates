@@ -57,6 +57,8 @@ The root keeps its registry, so no widget bundle loads again: each cell gets the
 - A type keeps its first content for the life of the root, because the type store keeps the first definition of a type id. A widget part that brings a type the root already holds with other content is left out, as on a first read. Ship a changed type under a new id, as [Replace a template widget type](#replace-a-template-widget-type) says, or reload the page.
 - A served file that fails to load fails the shown dashboard. The next load reads it again.
 
+To keep a shown dashboard on screen across a reload, create the root with `keepWhileReloading: true`. The `<Dashboard>` then shows no loading state while the new file loads. A cell whose widget the new file serves unchanged keeps its drawn widget and sends no request. A changed widget runs again inside its frame, a removed widget leaves, and a new widget enters. The root keeps the generated extensions of a dashboard on screen. A switch to another `dashboardId`, or a later reload while that dashboard is not on screen, unregisters them.
+
 ## Where the larger view opens
 
 A cell's larger view opens in an overlay that mounts inside the dashboard's own element. When the product's page content sits in its own stacking context (an ancestor with `isolation: isolate`, a `transform`, or a positioned element with a `z-index`) under a fixed part of the page, such as a sidebar, that part covers the overlay. Pass the element the overlay mounts in as `overlayContainer`, usually `document.body`:
