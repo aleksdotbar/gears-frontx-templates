@@ -119,6 +119,24 @@ describe('metric_card', () => {
     expect(bare.querySelector('.recharts-area-curve')).toBeNull();
   });
 
+  it('keeps a floor height for the sparkline row, so a low cell never draws it at 0 px, and none for a card without one', async () => {
+    // jsdom loads no stylesheet, so the test reads the widgets' styles from disk and reads the rows the cascade gives the card.
+    const fs = (await import(/* @vite-ignore */ 'node:fs' as string)) as { readFileSync(path: URL, encoding: 'utf8'): string };
+    // A file URL from a variable: Vite rewrites `new URL(path, import.meta.url)` written in place into a URL of its server.
+    const here = import.meta.url;
+    const css = fs.readFileSync(new URL('../widgets.module.css', here), 'utf8');
+    document.head.append(Object.assign(document.createElement('style'), { textContent: css }));
+    const rowsOf = (data: { value: number; sparkline?: number[] }) => {
+      const { container, unmount } = render(<MetricCard payload={{ render: {}, data }} />);
+      const rows = getComputedStyle(container.querySelector('.metric')!).getPropertyValue('grid-template-rows');
+      unmount();
+      return rows;
+    };
+    expect(rowsOf({ value: 3, sparkline: [1, 2, 3] })).toBe('auto minmax(var(--space-8), 1fr) auto');
+    expect(rowsOf({ value: 3 })).toBe('auto minmax(0, 1fr) auto');
+    document.head.replaceChildren();
+  });
+
   it('shows the empty state for a null value', () => {
     render(<MetricCard payload={{ ...METRIC_CARD_SAMPLE, data: { ...METRIC_CARD_SAMPLE.data, value: null } }} />);
     expect(screen.getByText('No data to show')).toBeTruthy();
