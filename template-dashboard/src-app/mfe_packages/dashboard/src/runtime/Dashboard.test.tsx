@@ -1865,21 +1865,18 @@ describe('variables from the host', () => {
   /** The frame of every loader that appears in the page from now on: a cell's frame, or null for the dashboard-level loader. */
   const watchLoaders = () => {
     const frames: (Element | null)[] = [];
-    const placing: HTMLElement[] = [];
     const observer = new MutationObserver((records) => {
       for (const record of records) {
         for (const node of record.addedNodes) {
           if (!(node instanceof HTMLElement)) continue;
           for (const status of [node, ...node.querySelectorAll<HTMLElement>('[role="status"]')].filter((each) => each.getAttribute('role') === 'status')) {
             frames.push(status.closest('[data-cell-frame]'));
-            // The placing loader is the one absolutely placed over the widget's slot.
-            if (status.parentElement?.style.position === 'absolute') placing.push(status.parentElement);
           }
         }
       }
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    return { frames, placing, stop: () => observer.disconnect() };
+    return { frames, stop: () => observer.disconnect() };
   };
   const markdownId = demo.layout.cells.find((cell) => cell.widget.id.includes('.markdown_card.'))!.widget.id;
   const heading = { size: 'large', frame: false, widget: { id: markdownId, render: { body: '## Section' } } };
@@ -1898,15 +1895,35 @@ describe('variables from the host', () => {
       expect(loaders.frames.some((frame) => named(frame) === 'Fetched')).toBe(true);
     }, 15_000);
 
-    it('keeps the loader of a frameless cell that places its widget inside the cell', async () => {
+    it('shows a frameless cell with a request as a loader that takes its place, from its first frame until its widget shows', async () => {
       const { title: _title, description: _description, ...widget } = CELLS[3].widget as (typeof CELLS)[number]['widget'] & { title?: string; description?: string };
       const { host } = countingHost(fileOf(undefined, [{ ...CELLS[3], size: 'large', frame: false, widget }]));
-      const loaders = watchLoaders();
+      /** True when the element or an ancestor inside the cell takes no place in the flow or is not drawn. */
+      const outOfFlow = (element: Element, cell: Element) => {
+        for (let node: Element | null = element; node && node !== cell.parentElement; node = node.parentElement) {
+          const { position, visibility, display } = (node as HTMLElement).style;
+          if (position === 'absolute' || visibility === 'hidden' || display === 'none') return true;
+        }
+        return false;
+      };
+      /** What the frameless cell shows: a loader in the flow, the widget's slot, or nothing that takes a place. */
+      const shown = (cell: Element) => {
+        if ([...cell.querySelectorAll('[role="status"]')].some((status) => !outOfFlow(status, cell))) return 'loader';
+        const slot = cell.querySelector('[data-widget-extension]')?.parentElement;
+        return slot && !outOfFlow(slot, cell) ? 'widget' : 'nothing';
+      };
+      const seen: string[] = [];
+      const observer = new MutationObserver(() => {
+        const cell = document.querySelector('[data-cell-frame="none"]');
+        if (cell) seen.push(shown(cell));
+      });
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true });
       const { container } = render(<PeriodHost root={new DashboardRoot({ host, entries: entriesWithValues, origin: 'http://localhost' })} dashboardId={VARIABLES_ID} theme="light" language="en" />);
       await waitFor(() => expect(values(container)).toEqual(['value null']), { timeout: 5000 });
-      loaders.stop();
-      expect(loaders.placing.length).toBeGreaterThan(0);
-      expect(loaders.placing.map((loader) => loader.style.overflow)).toEqual(loaders.placing.map(() => 'hidden'));
+      observer.disconnect();
+      expect(seen).not.toContain('nothing');
+      expect(seen.at(0)).toBe('loader');
+      expect(seen.at(-1)).toBe('widget');
     }, 15_000);
   });
 

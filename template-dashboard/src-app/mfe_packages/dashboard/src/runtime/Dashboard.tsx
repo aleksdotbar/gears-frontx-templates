@@ -20,7 +20,7 @@ const SETTLE_MS = 80;
 const HIDDEN: CSSProperties = { display: 'none' };
 const SLOT: CSSProperties = { display: 'flex', flex: 1, flexDirection: 'column', minBlockSize: 0 };
 const PLACING_FRAME: CSSProperties = { ...SLOT, position: 'relative' };
-// The loader covers the slot and never paints past it: a frameless cell's slot has no height before its widget draws.
+// The loader over the slot of a framed cell or a larger view, whose slot has its size: it never paints past the slot.
 const PLACING_LOADER: CSSProperties = { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' };
 
 /** The slot whose actions the root asks the host for: the widget instance a cell or its larger view shows. */
@@ -446,7 +446,7 @@ function Cell({
           : undefined
       }
     >
-      <WidgetSlot state={state} slot={slot} texts={texts} loader={loader} />
+      <WidgetSlot state={state} slot={slot} texts={texts} loader={loader} frameless={!frame} />
     </CellFrame>
   );
 }
@@ -495,18 +495,17 @@ function LargerView({
 /**
  * The element the widget's container goes into. While the root places it (`placing`), the slot already has its
  * full size so the widget draws at the cell's size, but stays hidden until render_widget has gone out: under the
- * cell's loader when the cell waits for a request (`loader`), and under nothing when it sends none.
+ * cell's loader when the cell waits for a request (`loader`), and under nothing when it sends none. A frameless cell
+ * has no height before its widget draws, so its loader stays in the flow above the slot and keeps the cell's place.
  */
-function WidgetSlot({ state, slot, texts, loader }: { state: CellState | 'placing'; slot: RefObject<HTMLDivElement | null>; texts: FrameTexts; loader: boolean }) {
+function WidgetSlot({ state, slot, texts, loader, frameless = false }: { state: CellState | 'placing'; slot: RefObject<HTMLDivElement | null>; texts: FrameTexts; loader: boolean; frameless?: boolean }) {
   const placing = state === 'placing';
+  const loading = placing && loader ? <StateBody state="loading" texts={texts} /> : null;
   return (
     <div style={PLACING_FRAME}>
+      {frameless ? loading : null}
       <div ref={slot} style={placing ? { ...SLOT, visibility: 'hidden' } : SLOT} />
-      {placing && loader ? (
-        <div style={PLACING_LOADER}>
-          <StateBody state="loading" texts={texts} />
-        </div>
-      ) : null}
+      {loading && !frameless ? <div style={PLACING_LOADER}>{loading}</div> : null}
     </div>
   );
 }
