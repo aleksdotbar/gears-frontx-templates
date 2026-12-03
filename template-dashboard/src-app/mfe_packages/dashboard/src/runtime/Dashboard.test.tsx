@@ -1915,24 +1915,35 @@ describe('variables from the host', () => {
     const CHANGED = titled(CELLS[2], 'Changed');
     const REMOVED = titled(CELLS[0], 'Removed');
     const ADDED = titled(cellOf('b006', { request: { method: 'GET', path: '/api/demo/teams/added' }, transform: "{'value': response.value}" }), 'Added');
-    const EDITED = { ...CHANGED, widget: { ...CHANGED.widget, data: { request: { method: 'GET', path: '/api/demo/repos/edited', variables: { period: 'period' } }, transform: "{'value': response.value}" } } };
+    // A fixed period in the path: the edited widget draws an answer that the widget before it never drew.
+    const EDITED = { ...CHANGED, widget: { ...CHANGED.widget, data: { request: { method: 'GET', path: '/api/demo/repos/edited?period=7d' }, transform: "{'value': response.value}" } } };
     const DASHBOARD_LOADING = 'Loading dashboard';
+    const HEADING_DRAWN = expect.stringMatching(/^theme light/);
+
+    /** Shows the variables dashboard with `cells` on a root whose served file a reload replaces, once it draws `drawn`. */
+    const showServed = async (cells: unknown[], drawn: unknown[], { keepWhileReloading = true, entries: given = entriesWithValues }: { keepWhileReloading?: boolean; entries?: typeof entriesWithValues } = {}) => {
+      let file = fileOf(undefined, cells);
+      const counting = countingHost(file);
+      const host: DashboardHost = { ...counting.host, loadFile: () => Promise.resolve(file) };
+      const root = new DashboardRoot({ host, entries: given, origin: 'http://localhost', keepWhileReloading });
+      const view = render(<PeriodHost root={root} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+      await waitFor(() => expect(values(view.container)).toEqual(drawn), { timeout: 5000 });
+      counting.sent.length = 0;
+      const reloadWith = (next: unknown[]) => {
+        file = fileOf(undefined, next);
+        act(() => root.reload());
+      };
+      return { root, view, sent: counting.sent, reloadWith };
+    };
 
     /** Shows the variables dashboard on a root whose served file the test edits, and reloads it with the edit. */
-    const showAndEdit = async (keepWhileReloading?: boolean) => {
-      let file = fileOf(undefined, [heading, KEPT, CHANGED, REMOVED]);
-      const { host: counting, sent } = countingHost(file);
-      const host: DashboardHost = { ...counting, loadFile: () => Promise.resolve(file) };
-      const root = new DashboardRoot({ host, entries: entriesWithValues, origin: 'http://localhost', keepWhileReloading });
-      const view = render(<PeriodHost root={root} dashboardId={VARIABLES_ID} theme="light" language="en" />);
-      await waitFor(() => expect(values(view.container)).toEqual([expect.stringMatching(/^theme light/), 'value null', 'value 30', 'value 30']), { timeout: 5000 });
+    const showAndEdit = async (keepWhileReloading = false) => {
+      const { root, view, sent, reloadWith } = await showServed([heading, KEPT, CHANGED, REMOVED], [HEADING_DRAWN, 'value null', 'value 30', 'value 30'], { keepWhileReloading });
       const before = { kept: screen.getByText('Kept'), changed: screen.getByText('Changed'), heading: view.container.querySelector('[data-cell-frame="none"]'), output: shadowOutput(view.container, KEPT.widget.id) };
-      sent.length = 0;
-      file = fileOf(undefined, [heading, KEPT, EDITED, ADDED]);
       const loaders = watchLoaders();
-      act(() => root.reload());
+      reloadWith([heading, KEPT, EDITED, ADDED]);
       expect(await screen.findByText('Added', {}, { timeout: 5000 })).toBeTruthy();
-      await waitFor(() => expect(values(view.container)).toEqual([expect.stringMatching(/^theme light/), 'value null', 'value 30', 'value null']), { timeout: 5000 });
+      await waitFor(() => expect(values(view.container)).toEqual([HEADING_DRAWN, 'value null', 'value 7', 'value null']), { timeout: 5000 });
       loaders.stop();
       return { root, view, sent, before, loaders };
     };
@@ -1945,7 +1956,7 @@ describe('variables from the host', () => {
       expect(loaders.frames).toContain(null);
       expect(screen.getByText('Kept')).not.toBe(before.kept);
       expect(screen.getByText('Changed')).not.toBe(before.changed);
-      expect([...sent].sort()).toEqual(['/api/demo/repos/edited?period=30d', '/api/demo/teams/added', '/api/demo/teams/goals']);
+      expect([...sent].sort()).toEqual(['/api/demo/repos/edited?period=7d', '/api/demo/teams/added', '/api/demo/teams/goals']);
       view.unmount();
     }, 20_000);
 
@@ -1957,16 +1968,35 @@ describe('variables from the host', () => {
       expect(screen.getByText('Kept')).toBe(before.kept);
       expect(shadowOutput(view.container, KEPT.widget.id)).toBe(before.output);
       expect(view.container.querySelector('[data-cell-frame="none"]')).toBe(before.heading);
-      // The changed widget keeps its frame and runs again in it; the removed one is gone.
+      // The changed widget keeps its frame and draws its new answer in it; the removed one is gone.
       expect(screen.getByText('Changed')).toBe(before.changed);
       expect(screen.queryByText('Removed')).toBeNull();
-      expect([...sent].sort()).toEqual(['/api/demo/repos/edited?period=30d', '/api/demo/teams/added']);
+      expect([...sent].sort()).toEqual(['/api/demo/repos/edited?period=7d', '/api/demo/teams/added']);
       // A reload with no dashboard on screen releases the extensions the kept dashboard held.
       const kept = extensionIdOf(KEPT.widget.id, 'cell', METRIC);
       expect(root.registry!.getExtension(kept)).toBeDefined();
       view.unmount();
       root.reload();
       await waitFor(() => expect(root.registry!.getExtension(kept)).toBeUndefined(), { timeout: 5000 });
+    }, 20_000);
+
+    const FIRST = titled(CELLS[2], 'First');
+    const SECOND = titled(CELLS[3], 'Second');
+    // The same place and id suffix with another widget type, as a host that changes a chart's kind writes it.
+    const RETYPED = { ...FIRST, widget: { id: markdownId.replace(/~[^~]+$/, FIRST.widget.id.slice(FIRST.widget.id.lastIndexOf('~'))), title: 'First', render: { body: 'Retyped' } } };
+
+    it.each([
+      ['removed', [heading, SECOND], [HEADING_DRAWN, 'value null']],
+      ['replaced by a widget of another type', [heading, RETYPED, SECOND], [HEADING_DRAWN, HEADING_DRAWN, 'value null']],
+    ])('keeps the other cells of a group drawn when the first framed cell of the group is %s', async (_edit, next, drawn) => {
+      const { view, sent, reloadWith } = await showServed([heading, FIRST, SECOND], [HEADING_DRAWN, 'value 30', 'value null']);
+      const before = { title: screen.getByText('Second'), output: shadowOutput(view.container, SECOND.widget.id) };
+      reloadWith(next);
+      await waitFor(() => expect(values(view.container)).toEqual(drawn), { timeout: 5000 });
+      expect(screen.getByText('Second')).toBe(before.title);
+      expect(shadowOutput(view.container, SECOND.widget.id)).toBe(before.output);
+      expect(sent).toEqual([]);
+      view.unmount();
     }, 20_000);
   });
 });
