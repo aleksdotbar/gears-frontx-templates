@@ -383,6 +383,14 @@ describe('heatmap in calendar mode', () => {
     expect(weekdayLabels(container)).toEqual([['2', 'Mon'], ['3', ''], ['4', 'Wed'], ['5', ''], ['6', 'Fri'], ['7', ''], ['8', 'Sun']]);
   });
 
+  it.each([
+    ['monday', ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']],
+    ['sunday', ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']],
+  ] as const)('names all seven weekdays from %s with weekday_labels all', (weekStart, names) => {
+    const { container } = render(<Heatmap payload={{ render: { mode: 'calendar', week_start: weekStart, weekday_labels: 'all' }, data: DAYS }} label="Daily" />);
+    expect(weekdayLabels(container)).toEqual(names.map((name, line) => [String(line + 2), name]));
+  });
+
   it('lays the days out from Sunday when week_start is sunday', () => {
     const { container } = render(<Heatmap payload={{ render: { mode: 'calendar', week_start: 'sunday' }, data: DAYS }} label="Daily" />);
     const places = placesOf(container);
