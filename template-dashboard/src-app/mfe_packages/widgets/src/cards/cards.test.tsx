@@ -490,6 +490,16 @@ describe('metric_card reference and link', () => {
       expect(badgesIn(container)[0].textContent).toBe('-3 Pp.');
     });
 
+    it('writes no name beside the badge with reference_display badge, and keeps it as the badge title and the end of its accessible name', () => {
+      const { container } = change(263, 210, { reference_display: 'badge' });
+      const [badge] = badgesIn(container);
+      expect(badge.textContent).toBe('+25% since the previous period');
+      expect(badge.getAttribute('title')).toBe('since the previous period');
+      expect(within(badge as HTMLElement).getByRole('img', { name: 'Up' })).toBeTruthy();
+      expect(badge.nextElementSibling).toBeNull();
+      expect(container.textContent).not.toContain(String(210));
+    });
+
     it('keeps the values form with reference_display values', () => {
       const { container } = change(263, 210, { reference_display: 'values', reference_label: 'Last week' });
       expect(screen.getByText('Last week 210')).toBeTruthy();
