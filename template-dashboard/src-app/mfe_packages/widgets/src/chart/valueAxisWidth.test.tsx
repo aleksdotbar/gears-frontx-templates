@@ -21,7 +21,8 @@ beforeEach(() => {
 
 const COMPOUND: ValueFormat = { value_type: 'duration', unit: 'h', compound: true };
 const TEAMS = ['Atlas', 'Borealis', 'Cobalt', 'Delta', 'Ember', 'Fjord'];
-const LEAD: CartesianData = { series: [{ name: 'Lead time', points: [10, 18, 26, 34, 42, 50].map((y, index) => ({ x: TEAMS[index], y })) }] };
+const LEAD: CartesianData = { series: [{ name: 'Lead time', points: [14, 24, 33, 43, 53, 63].map((y, index) => ({ x: TEAMS[index], y })) }] };
+const HALF_DAYS: CartesianData = { series: [{ name: 'Lead time', points: [10, 18, 26, 34, 42, 50].map((y, index) => ({ x: TEAMS[index], y })) }] };
 const SCATTER: CartesianData = { series: [{ name: 'Review', points: Array.from({ length: 12 }, (_, index) => ({ x: 20 + index * 80, y: 2 + ((index * 13.7) % 60) })) }] };
 
 /** Each y tick: its text and the number of lines Recharts broke it into. */
@@ -35,7 +36,8 @@ describe('cartesian_chart y axis width', () => {
     ['a bar chart', { series: [{ name: 'Lead time', type: 'bar' }] }, LEAD],
     ['a bar chart with a y axis title', { series: [{ name: 'Lead time', type: 'bar' }], y_axis: { label: 'Lead time' } }, LEAD],
     ['a scatter chart', { x_axis: { type: 'value' }, series: [{ name: 'Review', type: 'scatter' }] }, SCATTER],
-    ['a bar chart with a reference line above its data', { series: [{ name: 'Lead time', type: 'bar' }], reference_lines: [{ value: 55, label: 'Limit' }] }, LEAD],
+    ['a bar chart with whole duration steps', { series: [{ name: 'Lead time', type: 'bar' }], y_axis: { tick_steps: 'duration' } }, HALF_DAYS],
+    ['a bar chart with a reference line above its data', { series: [{ name: 'Lead time', type: 'bar' }], reference_lines: [{ value: 300, label: 'Limit' }] }, LEAD],
   ])('writes each two-part duration tick of %s on one line, in an axis as wide as its longest tick', (_case, chart, data) => {
     const { container } = render(<CartesianChart payload={{ render: chart, value_format: COMPOUND, data }} />);
     const ticks = ticksOf(container);
@@ -50,8 +52,7 @@ describe('cartesian_chart y axis width', () => {
     const stack: CartesianData = { series: ['Review', 'Build'].map((name) => ({ name, points: [{ x: 'Mon', y: 100 }, { x: 'Tue', y: 150 }] })) };
     const { container } = render(<CartesianChart payload={{ render: { series: [{ name: 'Review', type: 'bar', stack_group: 'all' }, { name: 'Build', type: 'bar', stack_group: 'all' }] }, value_format: COMPOUND, data: stack }} />);
     const ticks = ticksOf(container);
-    // One member reaches 150 h, and only the sum of a stack reaches the 15-day tick.
-    expect(ticks.map((tick) => tick.text)).toContain('15d');
+    expect(ticks.map((tick) => tick.text)).toContain('12d 12h');
     for (const tick of ticks) expect(tick.lines, `one line: ${tick.text}`).toBe(1);
     expect(plotLeftOf(container)).toBeGreaterThanOrEqual(Math.max(...ticks.map((tick) => tick.text.length)) * TICK_CHAR_WIDTH + 8);
   });

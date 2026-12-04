@@ -29,20 +29,37 @@ describe('the ticks of a duration axis', () => {
     expect(durationTicks(3, 3, HOURS)).toBeNull();
   });
 
-  it('stand on the value axis of a duration chart, whole hours and minutes, never a step such as 51 minutes', () => {
+  it('stand on the value axis of a duration chart with tick_steps duration, whole hours and minutes, never a step such as 51 minutes', () => {
     const data: CartesianData = { series: [{ name: 'Wait', points: [{ x: 'Mon', y: 0.3 }, { x: 'Tue', y: 4.25 }, { x: 'Wed', y: 2 }] }] };
-    const { container } = render(<CartesianChart payload={{ render: { series: [{ name: 'Wait', type: 'line' }] }, data, value_format: HOURS }} />);
+    const { container } = render(<CartesianChart payload={{ render: { y_axis: { tick_steps: 'duration' }, series: [{ name: 'Wait', type: 'line' }] }, data, value_format: HOURS }} />);
     expect(ticksOf(container, 'y')).toEqual(['0', '1h', '2h', '3h', '4h', '5h']);
-    const across = render(<CartesianChart payload={{ render: { orientation: 'horizontal', series: [{ name: 'Wait', type: 'bar' }] }, data, value_format: HOURS }} />);
+    const across = render(
+      <CartesianChart payload={{ render: { orientation: 'horizontal', y_axis: { tick_steps: 'duration' }, series: [{ name: 'Wait', type: 'bar' }] }, data, value_format: HOURS }} />,
+    );
     expect(ticksOf(across.container, 'x')).toEqual(['0', '1h', '2h', '3h', '4h', '5h']);
   });
 
-  it('stand on both duration axes of a scatter chart', () => {
+  it('stand on both duration axes of a scatter chart with tick_steps duration', () => {
     const data: CartesianData = { series: [{ name: 'Jobs', points: [{ x: 10, y: 10 }, { x: 900, y: 400 }] }] };
     const { container } = render(
-      <CartesianChart payload={{ render: { x_axis: { type: 'value', value_format: SECONDS }, series: [{ name: 'Jobs', type: 'scatter' }] }, data, value_format: SECONDS }} />,
+      <CartesianChart
+        payload={{
+          render: { x_axis: { type: 'value', value_format: SECONDS, tick_steps: 'duration' }, y_axis: { tick_steps: 'duration' }, series: [{ name: 'Jobs', type: 'scatter' }] },
+          data,
+          value_format: SECONDS,
+        }}
+      />,
     );
     expect(ticksOf(container, 'x')).toEqual(['0', '5m', '10m', '15m']);
     expect(ticksOf(container, 'y')).toEqual(['0', '2m', '4m', '6m', '8m']);
+  });
+
+  it('are the ticks the chart finds for plain numbers without tick_steps duration', () => {
+    const data: CartesianData = { series: [{ name: 'Wait', points: [{ x: 'Mon', y: 0.3 }, { x: 'Tue', y: 4.25 }, { x: 'Wed', y: 2 }] }] };
+    const steps = render(<CartesianChart payload={{ render: { y_axis: { tick_steps: 'duration' }, series: [{ name: 'Wait', type: 'line' }] }, data, value_format: HOURS }} />);
+    const plain = render(<CartesianChart payload={{ render: { series: [{ name: 'Wait', type: 'line' }] }, data, value_format: HOURS }} />);
+    const auto = render(<CartesianChart payload={{ render: { y_axis: { tick_steps: 'auto' }, series: [{ name: 'Wait', type: 'line' }] }, data, value_format: HOURS }} />);
+    expect(ticksOf(plain.container, 'y')).not.toEqual(ticksOf(steps.container, 'y'));
+    expect(ticksOf(auto.container, 'y')).toEqual(ticksOf(plain.container, 'y'));
   });
 });
