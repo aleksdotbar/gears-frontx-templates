@@ -605,6 +605,13 @@ describe('heatmap with drill_down host', () => {
     const row = DAYS.rows.findIndex((day) => day.x === '2026-10-05');
     expect(pick.mock.calls).toEqual([[{ row, values: ['2026-10-05', DAYS.rows[row].value] }]]);
   });
+
+  it('keeps a delivered day with no value as an image under empty_tile_drill_down false, and a day with a value a button', () => {
+    render(<Heatmap payload={{ render: { mode: 'calendar', drill_down: 'host', empty_tile_drill_down: false }, data: DAYS }} label="Daily" pick={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Oct 5, 2026' })).toBeNull();
+    expect(screen.getByRole('img', { name: 'Oct 5, 2026' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Oct 1, 2026: 4' })).toBeTruthy();
+  });
 });
 
 describe('the shared date rule', () => {
