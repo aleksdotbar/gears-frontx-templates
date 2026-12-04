@@ -162,6 +162,26 @@ describe('CellFrame', () => {
     expect(headerOf('A line').children).toBe(2);
   });
 
+  it('keeps a title on one line ended in an ellipsis under title_overflow truncate, the full title on hover and as the cell name, and wraps it otherwise', async () => {
+    // jsdom loads no stylesheet, so the test reads the frame's styles from disk.
+    const fs = (await import(/* @vite-ignore */ 'node:fs' as string)) as { readFileSync(path: URL, encoding: 'utf8'): string };
+    const here = import.meta.url;
+    document.head.append(Object.assign(document.createElement('style'), { textContent: fs.readFileSync(new URL('./frame.module.css', here), 'utf8') }));
+    const title = 'Median review turnaround across every repository';
+    const drawn = (titleOverflow?: 'wrap' | 'truncate') => {
+      const { unmount } = render(<CellFrame title={title} titleOverflow={titleOverflow} state="shown" />);
+      const shown = screen.getByText(title);
+      const style = getComputedStyle(shown);
+      const result = { lines: style.whiteSpace === 'nowrap' ? 'one' : 'many', end: style.textOverflow, hover: shown.getAttribute('title'), name: screen.getByRole('group').getAttribute('aria-label') };
+      unmount();
+      return result;
+    };
+
+    expect(drawn('truncate')).toEqual({ lines: 'one', end: 'ellipsis', hover: title, name: title });
+    for (const overflow of [undefined, 'wrap'] as const) expect(drawn(overflow), `title_overflow ${String(overflow)}`).toEqual({ lines: 'many', end: '', hover: null, name: title });
+    document.head.replaceChildren();
+  });
+
   it('shows the description of a cell without a title, with no empty title element', () => {
     render(<CellFrame description="Only a line" state="shown" />);
     const badge = screen.getByTitle('Only a line');
