@@ -1068,6 +1068,83 @@ describe('cartesian_chart point_labels', () => {
     const { container } = render(<CartesianChart payload={{ render: { series }, data }} />);
     expect(labelsOf(container)).toEqual([]);
   });
+
+  // The point labels of a chart, each with its baseline; a value from 0 to `top` stands at its share of the plot's height.
+  const placed = (container: HTMLElement, top: number) => {
+    const plot = plotOf(container);
+    const label = (text: string) => {
+      const found = labelsOf(container).find((one) => one.text === text)!;
+      const y = Number([...container.querySelectorAll('text.valueLabel')].find((one) => one.textContent === text)!.getAttribute('y'));
+      return { ...found, y, ends: endsOf(found) };
+    };
+    return { plot, label, yOf: (value: number) => plot.bottom - (value / top) * (plot.bottom - plot.top) };
+  };
+  // One value per day, on a category axis or on a time axis.
+  const daily = (values: number[], time = false) => values.map((y, index) => ({ x: time ? `2026-03-0${index + 1}` : `d${index}`, y }));
+  const sides = (type: 'line' | 'area', values: number[], top: number, time = false) =>
+    placed(render(<CartesianChart payload={{ render: { series: [{ name: 'load', type }], point_labels: 'always', ...(time ? { x_axis: { type: 'time' } } : {}) }, data: { series: [{ name: 'load', points: daily(values, time) }] } }} />).container, top);
+  // The text of a label stands about this far above its baseline.
+  const ASCENT = 10;
+
+  it.each([
+    ['a line', 'line', false],
+    ['an area', 'area', false],
+    ['a line on a time axis', 'line', true],
+  ] as const)('writes the value of a peak of %s above its point and the value of a trough below it', (_, type, time) => {
+    // 0 to 100 gives an axis of exactly 0 to 100. The 100 and the 90 are peaks; the 40, 20 and 30 are each lower than their neighbours.
+    const { label, yOf } = sides(type, [40, 100, 20, 90, 30], 100, time);
+    for (const value of [100, 90]) expect(label(String(value)).y, `${value} is a peak`).toBeLessThan(yOf(value));
+    for (const value of [40, 20, 30]) expect(label(String(value)).y - ASCENT, `${value} is a trough`).toBeGreaterThan(yOf(value));
+  });
+
+  it('writes the total of a stacked area above a peak of its stack and below a trough of it', () => {
+    // The top of the stack runs 40, 100, 20, 90, 30. The upper area alone peaks at the 20, where the stack has a trough.
+    const data: CartesianData = { series: [{ name: 'api', points: daily([35, 90, 5, 80, 25]) }, { name: 'web', points: daily([5, 10, 15, 10, 5]) }] };
+    const series = data.series.map((one) => ({ name: one.name!, type: 'area' as const, stack_group: 'all' }));
+    const { label, yOf } = placed(render(<CartesianChart payload={{ render: { series, point_labels: 'always' }, data }} />).container, 100);
+    for (const value of [100, 90]) expect(label(String(value)).y, `${value} is a peak`).toBeLessThan(yOf(value));
+    for (const value of [40, 20, 30]) expect(label(String(value)).y - ASCENT, `${value} is a trough`).toBeGreaterThan(yOf(value));
+  });
+
+  it('lifts the value of a rising point clear of its line over the whole width of the label', () => {
+    // A straight line from 0 to 10,000 on an axis of 0 to 10,000: every point between the ends rises, highest under the label's right end.
+    const { plot, label, yOf } = sides('line', [0, 2500, 5000, 7500, 10_000], 10_000);
+    const pitch = label('5,000').x - label('2,500').x;
+    const climb = (plot.bottom - plot.top) / 4 / pitch;
+    for (const [text, value] of [['2,500', 2500], ['5,000', 5000], ['7,500', 7500]] as const) {
+      const { x, y, ends } = label(text);
+      expect(y, `${text} is clear of its line`).toBeLessThanOrEqual(yOf(value) - (ends[1] - x) * climb);
+    }
+  });
+
+  it('keeps the value of a trough on the bottom of the plot inside it, above the point and clear of its line', () => {
+    const { plot, label, yOf } = sides('line', [100, 0, 90], 100);
+    const zero = label('0');
+    const climb = (plot.bottom - plot.top) / (zero.x - label('100').x);
+    expect(zero.y).toBeLessThan(plot.bottom);
+    expect(zero.y).toBeLessThanOrEqual(yOf(0) - (zero.x - zero.ends[0]) * climb);
+  });
+
+  it('keeps a value within one label height of its point where its line climbs too steeply under the label to clear', () => {
+    // Every second day is 0, on the bottom of the plot, between days of 100: a label there cannot go below its point,
+    // and its line climbs most of the plot's height under it.
+    const values = Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? 0 : 100));
+    const { container } = render(<CartesianChart payload={{ render: { series: [{ name: 'load', type: 'line' }], point_labels: 'always' }, data: { series: [{ name: 'load', points: daily(values) }] } }} />);
+    const { yOf } = placed(container, 100);
+    const baselines = [...container.querySelectorAll('text.valueLabel')].filter((text) => text.textContent === '0').map((text) => Number(text.getAttribute('y')));
+    expect(baselines.length).toBeGreaterThan(1);
+    // The label's 4px offset and one 12px label height.
+    for (const baseline of baselines) expect(yOf(0) - baseline).toBeLessThanOrEqual(16);
+  });
+
+  it('draws each point label over a halo in the card colour, so a line that crosses it stops at the text', () => {
+    const texts = [...line('line', 'always').container.querySelectorAll('text.valueLabel')].filter((text) => text.textContent);
+    expect(texts.length).toBeGreaterThan(1);
+    for (const text of texts) {
+      expect(text.getAttribute('paint-order')).toBe('stroke');
+      expect(text.getAttribute('stroke')).toBe('var(--card)');
+    }
+  });
 });
 
 describe('cartesian_chart label_decimals', () => {
