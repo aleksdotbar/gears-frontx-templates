@@ -171,40 +171,59 @@ export function MetricCard({
   const reference = value !== null && typeof data.reference_value === 'number' ? data.reference_value : null;
   // One point per step; a single point draws no line.
   const steps = (data.sparkline ?? []).map((y, index) => ({ step: index, y }));
+  const headline = (
+    // The unit word is its own piece after an ordinary space: in a narrow card it wraps under the number, which stays whole.
+    <Text typography="kpi" render={<strong />}>
+      {value === null ? (
+        <>
+          <span aria-hidden="true">{DASH}</span>
+          <VisuallyHidden>{texts.metric.noValue}</VisuallyHidden>
+        </>
+      ) : (
+        formatValue(value, numberFormat, locale)
+      )}
+      {unit && value !== null ? (
+        <>
+          {' '}
+          <span className={styles.metricUnit}>{unit}</span>
+        </>
+      ) : null}
+    </Text>
+  );
+  const trendBadge = trend ? <TrendBadge direction={trend.direction} change={trend.change === null ? null : formatValue(trend.change, { value_type: 'percent' }, locale)} better={render.better} texts={texts} /> : null;
+  const asChange = render.reference_display === 'change' || render.reference_display === 'badge';
+  const comparison =
+    value === null || reference === null ? null : asChange ? (
+      <ReferenceChange value={value} reference={reference} render={render} valueFormat={value_format} texts={texts} locale={locale} />
+    ) : (
+      <Reference value={value} reference={reference} render={render} valueFormat={value_format} texts={texts} locale={locale} />
+    );
+  // Under change_position headline, the trend and a comparison read as a change follow the number on its own line.
+  const besideNumber = render.change_position === 'headline' && (trendBadge || (asChange && comparison));
+  const metaTrend = besideNumber ? null : trendBadge;
+  const metaComparison = besideNumber && asChange ? null : comparison;
   return (
     <div ref={measure} className={steps.length > 1 ? `${styles.metric} ${styles.metricSpark}` : styles.metric}>
       <div className={styles.metricHead}>
-        {/* The unit word is its own piece after an ordinary space: in a narrow card it wraps under the number, which stays whole. */}
-        <Text typography="kpi" render={<strong />}>
-          {value === null ? (
-            <>
-              <span aria-hidden="true">{DASH}</span>
-              <VisuallyHidden>{texts.metric.noValue}</VisuallyHidden>
-            </>
-          ) : (
-            formatValue(value, numberFormat, locale)
-          )}
-          {unit && value !== null ? (
-            <>
-              {' '}
-              <span className={styles.metricUnit}>{unit}</span>
-            </>
-          ) : null}
-        </Text>
+        {besideNumber ? (
+          <div className={styles.metricHeadline}>
+            {headline}
+            {trendBadge}
+            {asChange ? comparison : null}
+          </div>
+        ) : (
+          headline
+        )}
         {/* The trend, the caption and the reference share one line that wraps, so a low card keeps room for its foot. */}
-        {trend || render.value_label || reference !== null ? (
+        {metaTrend || render.value_label || metaComparison ? (
           <div className={styles.metricMeta}>
-            {trend ? <TrendBadge direction={trend.direction} change={trend.change === null ? null : formatValue(trend.change, { value_type: 'percent' }, locale)} better={render.better} texts={texts} /> : null}
+            {metaTrend}
             {render.value_label ? (
               <Text typography="meta" tone="muted" render={<span />}>
                 {render.value_label}
               </Text>
             ) : null}
-            {value === null || reference === null ? null : render.reference_display === 'change' || render.reference_display === 'badge' ? (
-              <ReferenceChange value={value} reference={reference} render={render} valueFormat={value_format} texts={texts} locale={locale} />
-            ) : (
-              <Reference value={value} reference={reference} render={render} valueFormat={value_format} texts={texts} locale={locale} />
-            )}
+            {metaComparison}
           </div>
         ) : null}
       </div>

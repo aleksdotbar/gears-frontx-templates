@@ -199,6 +199,11 @@ export interface MetricCardRender {
    * `badge` as `change` with the name only as the badge's hover title and the end of its accessible name.
    */
   reference_display?: 'values' | 'change' | 'badge';
+  /**
+   * Where the trend and a comparison read as a change (`reference_display` `change` or `badge`) stand: `caption` (the
+   * default) on the line under the headline, with the caption; `headline` after the number and its unit, the caption alone under them.
+   */
+  change_position?: 'caption' | 'headline';
   /** A link at the card's foot. */
   link?: WidgetLink;
   /** What a null `value` shows: the empty state (`empty`, when absent), or a dash as the headline with the rest of the card (`dash`). */

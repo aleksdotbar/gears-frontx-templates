@@ -507,6 +507,46 @@ describe('metric_card reference and link', () => {
     });
   });
 
+  describe('with change_position headline', () => {
+    // The line a badge stands on: the headline's line holds the number, the line under it holds the caption.
+    const lineOf = (container: HTMLElement, badge: Element) => (badge.parentElement === container.querySelector('strong')?.parentElement ? 'headline' : 'caption');
+    const card = (data: Record<string, unknown>, renderOptions: MetricCardRender) =>
+      render(<MetricCard payload={{ render: { value_label: 'Invoiced, all tools', ...renderOptions }, data: { value: 263, ...data } }} />);
+
+    it.each<{ case: string; data: Record<string, unknown>; render: MetricCardRender; lines: string }>([
+      { case: 'the trend', data: { previous_value: 210 }, render: { change_position: 'headline' }, lines: 'headline' },
+      { case: 'a reference badge', data: { reference_value: 210 }, render: { change_position: 'headline', reference_display: 'badge' }, lines: 'headline' },
+      { case: 'a reference change', data: { reference_value: 210 }, render: { change_position: 'headline', reference_display: 'change' }, lines: 'headline' },
+      { case: 'reference values', data: { reference_value: 210 }, render: { change_position: 'headline' }, lines: 'caption' },
+      { case: 'the trend and reference values', data: { previous_value: 210, reference_value: 210 }, render: { change_position: 'headline' }, lines: 'headline, caption' },
+      { case: 'a reference badge by default', data: { reference_value: 210 }, render: { reference_display: 'badge' }, lines: 'caption' },
+      { case: 'the trend under caption', data: { previous_value: 210 }, render: { change_position: 'caption' }, lines: 'caption' },
+    ])('puts $case on these lines: $lines', ({ data, render: renderOptions, lines }) => {
+      const { container } = card(data, renderOptions);
+      expect(badgesIn(container).map((badge) => lineOf(container, badge)).join(', ')).toBe(lines);
+      // The caption stands on its own line, under the number.
+      expect(screen.getByText('Invoiced, all tools').parentElement).not.toBe(container.querySelector('strong')?.parentElement);
+    });
+
+    it('keeps the badge title and accessible name of reference_display badge, and the words of change beside its badge', () => {
+      const { container, unmount } = card({ reference_value: 210 }, { change_position: 'headline', reference_display: 'badge', reference_label: 'since the previous period' });
+      const [badge] = badgesIn(container);
+      expect(badge.textContent).toBe('+25% since the previous period');
+      expect(badge.getAttribute('title')).toBe('since the previous period');
+      expect(badge.nextElementSibling).toBeNull();
+      unmount();
+      const { container: change } = card({ reference_value: 210 }, { change_position: 'headline', reference_display: 'change', reference_label: 'since the previous period' });
+      expect(badgesIn(change)[0].nextElementSibling?.textContent).toBe('since the previous period');
+    });
+
+    it('draws no line under the number when nothing is left for it', () => {
+      const { container } = render(<MetricCard payload={{ render: { change_position: 'headline' }, data: { value: 263, previous_value: 210 } }} />);
+      const [badge] = badgesIn(container);
+      expect(lineOf(container, badge)).toBe('headline');
+      expect(container.querySelector('strong')!.parentElement!.parentElement?.children).toHaveLength(1);
+    });
+  });
+
   it('draws the link at the card foot, and a refused target as text', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { unmount } = metric({}, { link: { text: 'All reports', href: '/reports' } });
