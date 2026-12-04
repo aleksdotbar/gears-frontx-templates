@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ValueFormat } from '@gears-frontx/frontx-dashboard-root/contract';
@@ -117,6 +117,26 @@ describe('metric_card', () => {
     unmount();
     const { container: bare } = render(<MetricCard payload={{ render: {}, data: { value: 3 } }} />);
     expect(bare.querySelector('.recharts-area-curve')).toBeNull();
+  });
+
+  it('names the hovered sparkline point and its value in the value format with sparkline_labels, and shows no tooltip without them', async () => {
+    const card = (labels?: string[]) =>
+      render(<MetricCard payload={{ render: {}, value_format: { value_type: 'percent' }, data: { value: 0.8, sparkline: [0.5, null, 0.75, 0.8], ...(labels ? { sparkline_labels: labels } : {}) } }} />);
+    // The fixed size of the tests draws the sparkline 640 px wide, a point at each end.
+    const hover = (container: HTMLElement, x: number) => fireEvent.mouseMove(container.querySelector('.recharts-wrapper')!, { clientX: x, clientY: 100, pageX: x, pageY: 100 });
+    const tooltip = (container: HTMLElement) => container.querySelector('.recharts-tooltip-wrapper')?.textContent ?? '';
+
+    const { container, unmount } = card(['Nov 2', 'Nov 3', 'Nov 4', 'Nov 5']);
+    hover(container, 2);
+    await waitFor(() => expect(tooltip(container)).toBe('Nov 250%'));
+    hover(container, 638);
+    await waitFor(() => expect(tooltip(container)).toBe('Nov 580%'));
+    unmount();
+
+    const { container: bare } = card();
+    hover(bare, 2);
+    await waitFor(() => expect(bare.querySelector('.recharts-active-dot')).not.toBeNull());
+    expect(tooltip(bare)).toBe('');
   });
 
   it('keeps a floor height for the sparkline row, so a low cell never draws it at 0 px, and none for a card without one', async () => {
@@ -504,6 +524,46 @@ describe('metric_card reference and link', () => {
       const { container } = change(263, 210, { reference_display: 'values', reference_label: 'Last week' });
       expect(screen.getByText('Last week 210')).toBeTruthy();
       expect(badgesIn(container)[0].textContent).toBe('Difference from Last week: +53 (+25.24%)');
+    });
+  });
+
+  describe('with change_position headline', () => {
+    // The line a badge stands on: the headline's line holds the number, the line under it holds the caption.
+    const lineOf = (container: HTMLElement, badge: Element) => (badge.parentElement === container.querySelector('strong')?.parentElement ? 'headline' : 'caption');
+    const card = (data: Record<string, unknown>, renderOptions: MetricCardRender) =>
+      render(<MetricCard payload={{ render: { value_label: 'Invoiced, all tools', ...renderOptions }, data: { value: 263, ...data } }} />);
+
+    it.each<{ case: string; data: Record<string, unknown>; render: MetricCardRender; lines: string }>([
+      { case: 'the trend', data: { previous_value: 210 }, render: { change_position: 'headline' }, lines: 'headline' },
+      { case: 'a reference badge', data: { reference_value: 210 }, render: { change_position: 'headline', reference_display: 'badge' }, lines: 'headline' },
+      { case: 'a reference change', data: { reference_value: 210 }, render: { change_position: 'headline', reference_display: 'change' }, lines: 'headline' },
+      { case: 'reference values', data: { reference_value: 210 }, render: { change_position: 'headline' }, lines: 'caption' },
+      { case: 'the trend and reference values', data: { previous_value: 210, reference_value: 210 }, render: { change_position: 'headline' }, lines: 'headline, caption' },
+      { case: 'a reference badge by default', data: { reference_value: 210 }, render: { reference_display: 'badge' }, lines: 'caption' },
+      { case: 'the trend under caption', data: { previous_value: 210 }, render: { change_position: 'caption' }, lines: 'caption' },
+    ])('puts $case on these lines: $lines', ({ data, render: renderOptions, lines }) => {
+      const { container } = card(data, renderOptions);
+      expect(badgesIn(container).map((badge) => lineOf(container, badge)).join(', ')).toBe(lines);
+      // The caption stands on its own line, under the number.
+      expect(screen.getByText('Invoiced, all tools').parentElement).not.toBe(container.querySelector('strong')?.parentElement);
+    });
+
+    it('keeps the badge title and accessible name of reference_display badge, and the words of change beside its badge', () => {
+      const { container, unmount } = card({ reference_value: 210 }, { change_position: 'headline', reference_display: 'badge', reference_label: 'since the previous period' });
+      const [badge] = badgesIn(container);
+      expect(badge.textContent).toBe('+25% since the previous period');
+      expect(badge.getAttribute('title')).toBe('since the previous period');
+      expect(badge.nextElementSibling).toBeNull();
+      unmount();
+      const { container: change } = card({ reference_value: 210 }, { change_position: 'headline', reference_display: 'change', reference_label: 'since the previous period' });
+      expect(badgesIn(change)[0].nextElementSibling?.textContent).toBe('since the previous period');
+    });
+
+    it('draws no line under the number when nothing is left for it', () => {
+      const { container } = render(<MetricCard payload={{ render: { change_position: 'headline' }, data: { value: 263, previous_value: 210 } }} />);
+      const [badge] = badgesIn(container);
+      expect(lineOf(container, badge)).toBe('headline');
+      expect(container.querySelector('strong')!.parentElement!.parentElement?.children).toHaveLength(1);
     });
   });
 
