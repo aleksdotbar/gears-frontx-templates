@@ -1,11 +1,12 @@
 import type { CSSProperties } from 'react';
 import { Area, AreaChart } from 'recharts';
-import { Badge, ChartContainer, Text, VisuallyHidden, type ChartConfig } from '@gears-frontx/ui-kit';
+import { Badge, ChartContainer, ChartTooltip, Text, VisuallyHidden, type ChartConfig } from '@gears-frontx/ui-kit';
 import { MinusIcon, TrendingDownIcon, TrendingUpIcon } from 'lucide-react';
 import { intlLocaleOf, type RenderWidgetPayload, type ValueFormat } from '@gears-frontx/frontx-dashboard-root/contract';
 
 import { formatShare, formatValue, nonFiniteProblemOf, percentOfShare, relativeChangeOf } from '../format';
 import { isLaidOut, useElementSize } from '../chart/size';
+import { PlotTooltipContent } from '../chart/tooltip';
 import { SafeLink } from '../links';
 import { DEFAULT_WIDGET_TEXTS, WidgetCannotBeShown, WidgetEmpty, type WidgetTexts } from '../states';
 import type { MetricCardData, MetricCardRender } from '../types';
@@ -170,7 +171,8 @@ export function MetricCard({
   const trend = value === null ? null : trendOf(value, data.previous_value);
   const reference = value !== null && typeof data.reference_value === 'number' ? data.reference_value : null;
   // One point per step; a single point draws no line.
-  const steps = (data.sparkline ?? []).map((y, index) => ({ step: index, y }));
+  const labels = data.sparkline_labels;
+  const steps = (data.sparkline ?? []).map((y, index) => ({ step: index, y, label: labels?.[index] }));
   const headline = (
     // The unit word is its own piece after an ordinary space: in a narrow card it wraps under the number, which stays whole.
     <Text typography="kpi" render={<strong />}>
@@ -230,6 +232,19 @@ export function MetricCard({
       {steps.length > 1 && isLaidOut(box) ? (
         <ChartContainer config={SPARK_CONFIG} style={FILL} className={styles.spark}>
           <AreaChart data={steps} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+            {labels ? (
+              <ChartTooltip
+                content={(props) => (
+                  <PlotTooltipContent
+                    {...props}
+                    // A gap has no value, so it shows no tooltip.
+                    payload={props.payload?.filter((item) => typeof item.value === 'number')}
+                    labelFormatter={(_label, payload) => (payload?.[0]?.payload as { label?: string } | undefined)?.label}
+                    formatter={(point) => <span className={styles.tooltipValue}>{formatValue(Number(point), value_format, locale)}</span>}
+                  />
+                )}
+              />
+            ) : null}
             {/* connectNulls off draws a null point as a gap, not a straight line through it. */}
             <Area dataKey="y" type="monotone" stroke="var(--color-y)" fill="var(--color-y)" fillOpacity={0.12} strokeWidth={2} connectNulls={false} isAnimationActive={false} />
           </AreaChart>

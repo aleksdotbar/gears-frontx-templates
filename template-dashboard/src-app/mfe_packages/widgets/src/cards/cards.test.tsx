@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ValueFormat } from '@gears-frontx/frontx-dashboard-root/contract';
@@ -117,6 +117,26 @@ describe('metric_card', () => {
     unmount();
     const { container: bare } = render(<MetricCard payload={{ render: {}, data: { value: 3 } }} />);
     expect(bare.querySelector('.recharts-area-curve')).toBeNull();
+  });
+
+  it('names the hovered sparkline point and its value in the value format with sparkline_labels, and shows no tooltip without them', async () => {
+    const card = (labels?: string[]) =>
+      render(<MetricCard payload={{ render: {}, value_format: { value_type: 'percent' }, data: { value: 0.8, sparkline: [0.5, null, 0.75, 0.8], ...(labels ? { sparkline_labels: labels } : {}) } }} />);
+    // The fixed size of the tests draws the sparkline 640 px wide, a point at each end.
+    const hover = (container: HTMLElement, x: number) => fireEvent.mouseMove(container.querySelector('.recharts-wrapper')!, { clientX: x, clientY: 100, pageX: x, pageY: 100 });
+    const tooltip = (container: HTMLElement) => container.querySelector('.recharts-tooltip-wrapper')?.textContent ?? '';
+
+    const { container, unmount } = card(['Nov 2', 'Nov 3', 'Nov 4', 'Nov 5']);
+    hover(container, 2);
+    await waitFor(() => expect(tooltip(container)).toBe('Nov 250%'));
+    hover(container, 638);
+    await waitFor(() => expect(tooltip(container)).toBe('Nov 580%'));
+    unmount();
+
+    const { container: bare } = card();
+    hover(bare, 2);
+    await waitFor(() => expect(bare.querySelector('.recharts-active-dot')).not.toBeNull());
+    expect(tooltip(bare)).toBe('');
   });
 
   it('keeps a floor height for the sparkline row, so a low cell never draws it at 0 px, and none for a card without one', async () => {

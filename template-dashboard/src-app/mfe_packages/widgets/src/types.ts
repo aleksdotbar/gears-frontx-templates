@@ -220,6 +220,8 @@ export interface MetricCardData {
   previous_value?: number | null;
   /** One point per step; a null point is a gap. */
   sparkline?: (number | null)[];
+  /** The name of each sparkline point, such as its day; with it, hovering the sparkline names the point and its value. */
+  sparkline_labels?: string[];
   /** A value to compare with, shown under the headline with the difference. Absent or null shows none. */
   reference_value?: number | null;
 }
