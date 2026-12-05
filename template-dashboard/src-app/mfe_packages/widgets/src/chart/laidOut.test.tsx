@@ -115,3 +115,21 @@ describe('a chart whose widget is taken out of the page', () => {
     expect(Number.parseFloat(container.querySelector<HTMLElement>('[class*="treemapTile"]')!.style.width)).toBeCloseTo(280, 6);
   });
 });
+
+describe('a chart that mounts in a laid-out box', () => {
+  it.each<[string, ReactElement]>([
+    ['a cartesian chart', <CartesianChart payload={{ render: { series: [{ name: 'Commits', type: 'bar' }] }, data: DAYS }} />],
+    ['a pie chart', <PieChart payload={{ render: {}, data: SLICES }} />],
+  ])('%s is drawn in the frame it mounts in, before the size observer first reports', (_case, widget) => {
+    // A browser reports an observed size at its next frame, after the frame that shows the mounted widget.
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(320);
+    const { container } = render(widget);
+    expect(container.querySelectorAll('.recharts-responsive-container').length).toBe(1);
+  });
+});
