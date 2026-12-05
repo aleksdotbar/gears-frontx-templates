@@ -649,6 +649,22 @@ describe('pie_chart', () => {
     for (const render_ of [{}, { legend_share: false }]) expect(await legendOf(render_), JSON.stringify(render_)).toEqual(['Bug 1,086', 'Task 444', 'Spike']);
   });
 
+  it('writes every share of one pie with the same decimals, those of its most precise share', async () => {
+    const cases: [number[], string[]][] = [
+      [[3077, 390, 6533], ['30.77%', '3.90%', '65.33%']],
+      [[308, 39, 653], ['30.8%', '3.9%', '65.3%']],
+      [[1, 1, 2], ['25%', '25%', '50%']],
+    ];
+    for (const [values, shares] of cases) {
+      const slices = values.map((value, index) => ({ label: `S${index}`, value }));
+      const { container, unmount } = render(<PieChart payload={{ render: { legend_share: true }, data: { slices } }} />);
+      const items = () => [...container.querySelectorAll('.recharts-legend-wrapper [class*="legendItem"]')].map((item) => item.textContent?.split(' · ')[1]);
+      await waitFor(() => expect(items()).toHaveLength(values.length));
+      expect(items(), values.join()).toEqual(shares);
+      unmount();
+    }
+  });
+
   it('writes no slice label without slice_labels, as before', () => {
     for (const render_ of [{}, { slice_labels: 'none' as const }]) {
       const { container, unmount } = render(<PieChart payload={{ render: render_, data: { slices: [{ label: 'North', value: 70 }, { label: 'South', value: 30 }] } }} />);
@@ -658,7 +674,7 @@ describe('pie_chart', () => {
   });
 
   it.each([
-    ['share', ['70%', '25%']],
+    ['share', ['70.0%', '25.0%']],
     ['value', ['70', '25']],
   ] as const)('writes the %s of each slice on the slice, and none on a slice too small for it', (slice_labels, expected) => {
     const slices = [{ label: 'North', value: 70 }, { label: 'South', value: 25 }, { label: 'East', value: 4.5 }, { label: 'West', value: 0.5 }];
