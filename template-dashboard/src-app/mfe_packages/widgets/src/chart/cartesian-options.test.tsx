@@ -156,6 +156,19 @@ describe('cartesian_chart percent stack', () => {
     await waitFor(() => expect(container.querySelector('.recharts-tooltip-wrapper')?.textContent?.replace(/\s/g, ' ')).toBe('WebOpen3 (75%)Closed1 (25%)'));
   });
 
+  it('names an x in the tooltip by its x_label on a category axis, and keeps the x on its tick', async () => {
+    const data: CartesianData = {
+      series: [
+        { name: 'Opened', points: [{ x: 'Jun 29', y: 3, x_label: 'Jun 29 – Jul 5' }, { x: 'Jul 6', y: 5, x_label: 'Jul 6 – 12' }] },
+        { name: 'Closed', points: [{ x: 'Jun 29', y: 1 }, { x: 'Jul 6', y: 2 }] },
+      ],
+    };
+    const { container } = render(<CartesianChart payload={{ render: { series: [{ name: 'Opened', type: 'line' }, { name: 'Closed', type: 'line' }] }, data }} />);
+    expect([...container.querySelectorAll('.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value')].map((tick) => tick.textContent)).toEqual(['Jun 29', 'Jul 6']);
+    fireEvent.mouseMove(container.querySelector('.recharts-wrapper')!, { clientX: 560, clientY: 100, pageX: 560, pageY: 100 });
+    await waitFor(() => expect(container.querySelector('.recharts-tooltip-wrapper')?.textContent?.replace(/\s/g, ' ')).toBe('Jul 6 – 12Opened5Closed2'));
+  });
+
   it('shows the exact share of ordinary values in the tooltip: 1 of 80 is 1.25%, rounded to 1.3%', async () => {
     const data: CartesianData = { series: [{ name: 'Open', points: [{ x: 'Web', y: 1 }] }, { name: 'Closed', points: [{ x: 'Web', y: 79 }] }] };
     const { container } = render(<CartesianChart payload={{ render: STACKED, data }} />);

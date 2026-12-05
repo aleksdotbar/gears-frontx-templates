@@ -365,7 +365,7 @@ type Row = Record<string, string | number | null>;
 // One row per x position: in delivered order on a category axis, by value on a value or time axis,
 // where a point with a null x has no position and is left out. The key keeps "1" and 1 apart, and a
 // series that repeats an x gets one row per repeat, so no delivered point is overwritten. `v<i>` holds
-// a series' delivered value, `s<i>` the value it is drawn at (see `drawnValues`).
+// a series' delivered value, `s<i>` the value it is drawn at (see `drawnValues`), and `xLabel` the tooltip name of a category.
 function rowsOf(data: CartesianData, axis: 'category' | 'value' | 'time'): Row[] {
   const rows = new Map<string, Row>();
   data.series.forEach((series, index) => {
@@ -378,6 +378,7 @@ function rowsOf(data: CartesianData, axis: 'category' | 'value' | 'time'): Row[]
       repeats.set(value, repeat + 1);
       const key = `${value}#${repeat}`;
       const row = rows.get(key) ?? { x };
+      if (axis === 'category' && typeof point.x_label === 'string') row.xLabel ??= point.x_label;
       row[`v${index}`] = point.y;
       row[`s${index}`] = point.y;
       rows.set(key, row);
@@ -1159,8 +1160,9 @@ export function CartesianChart({
                     payload={props.payload?.filter((item) => `v${String(item.name).slice(1)}` in ((item.payload as Row | undefined) ?? {}))}
                     // The kit resolves a numeric label through the config, so the x comes from the hovered row itself.
                     labelFormatter={(value, payload) => {
-                      const x = (payload?.[0] as { payload?: Row } | undefined)?.payload?.x;
-                      return xText(x === undefined ? (value as string | number) : x);
+                      const row = (payload?.[0] as { payload?: Row } | undefined)?.payload;
+                      if (typeof row?.xLabel === 'string') return row.xLabel;
+                      return xText(row?.x === undefined ? (value as string | number) : row.x);
                     }}
                     // The delivered value, not the drawn one, which is a running total on a stacked line or a share under a
                     // percent stack; there the share follows it, and a sized point's size.

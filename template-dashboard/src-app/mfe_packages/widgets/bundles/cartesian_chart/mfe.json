@@ -93,6 +93,13 @@
                             "null"
                           ],
                           "description": "A scatter series only (on another type, a cross-check the widget runs): what the point is, such as a repository name. On a chart of scatter series only, the tooltip shows it over the point's values. The text alternative and the data view list it in its own column. Null or absent shows none."
+                        },
+                        "x_label": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "A category x axis only (another axis ignores it): the name of the point's x in the tooltip, such as the whole span of a time bucket. The tick, the text alternative and the data view keep the x. Over several series, the first point at an x that has one names it. Null or absent shows the x."
                         }
                       }
                     }
