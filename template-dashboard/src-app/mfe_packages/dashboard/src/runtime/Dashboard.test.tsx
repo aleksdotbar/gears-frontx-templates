@@ -1768,12 +1768,12 @@ describe('variables from the host', () => {
     expect(await screen.findByRole('dialog', { name: 'Deploys', description: 'Overlay line' })).toBeTruthy();
   }, 15_000);
 
-  it('draws a low cell in the small kit card, so its widget keeps more of the cell, and a high cell in the default card', async () => {
+  it('draws every framed cell, low or high, in the small kit card, so its widget keeps more of the cell', async () => {
     const { host } = countingHost(fileOf(undefined, [{ ...CELLS[0], height: 'low' }, { ...CELLS[1], height: 'high' }]));
     const { container } = render(<PeriodHost root={new DashboardRoot({ host, entries: entriesWithValues, origin: 'http://localhost' })} dashboardId={VARIABLES_ID} theme="light" language="en" />);
     const cards = () => [...container.querySelectorAll('[data-cell-frame="card"]')];
     await waitFor(() => expect(cards()).toHaveLength(2), { timeout: 5000 });
-    expect(cards().map((card) => /sizeSm/.test(card.className))).toEqual([true, false]);
+    expect(cards().map((card) => /sizeSm/.test(card.className))).toEqual([true, true]);
   }, 15_000);
 
   describe('a frameless cell', () => {
