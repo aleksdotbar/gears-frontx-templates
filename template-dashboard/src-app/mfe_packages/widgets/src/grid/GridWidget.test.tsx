@@ -39,6 +39,30 @@ describe('GridWidget', () => {
     expect(screen.getByText('Figures')).toBeTruthy();
   });
 
+  it('numbers the shown rows in a first column under row_numbers, in the shown order across a sort and a page, and draws none otherwise', async () => {
+    const user = userEvent.setup();
+    const render_: GridRender = { columns: [{ key: 'name', title: 'Name' }, { key: 'count', title: 'Count' }], page_sizes: [2, 5], row_numbers: true };
+    const data: GridData = { rows: DATA.rows.map((row) => row.slice(0, 2)) };
+    const { unmount } = render(<GridWidget payload={{ render: render_, data }} />);
+    await screen.findByText('Gamma');
+    const cellsOf = () => bodyRows().map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent));
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)[0]).toBe('#');
+    expect(cellsOf()).toEqual([['1', 'Gamma', '3'], ['2', 'Alpha', '12']]);
+    await user.click(screen.getAllByRole('button', { name: /sorting of 'Name'/ })[0]);
+    await vi.waitFor(() => expect(cellsOf()).toEqual([['1', 'Gamma', '3'], ['2', 'Beta', '']]));
+    await user.click(screen.getByRole('button', { name: /page 2/i }));
+    await vi.waitFor(() => expect(cellsOf()).toEqual([['3', 'Alpha', '12']]));
+    expect(screen.queryByRole('button', { name: /sorting of '#'/ })).toBeNull();
+    unmount();
+
+    for (const row_numbers of [undefined, false]) {
+      const { unmount: done } = render(<GridWidget payload={{ render: { ...render_, row_numbers }, data }} />);
+      await screen.findByText('Gamma');
+      expect(cellsOf()[0], `row_numbers ${String(row_numbers)}`).toEqual(['Gamma', '3']);
+      done();
+    }
+  });
+
   it('names the grid from the texts when the cell gives no name', async () => {
     render(<GridWidget payload={{ render: RENDER, data: DATA }} texts={{ ...DEFAULT_WIDGET_TEXTS, table: 'Tabelle' }} />);
     expect(await screen.findByText('Gamma')).toBeTruthy();
