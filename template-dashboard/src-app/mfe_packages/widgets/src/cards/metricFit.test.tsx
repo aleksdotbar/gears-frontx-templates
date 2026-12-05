@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { MetricCardRender } from '../types';
 import { MetricCard } from './MetricCard';
 
 // Every observed element reports the current size, at once and again on each `resizeAll`, as a browser reports a
@@ -54,15 +55,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const card = () =>
-  render(
-    <MetricCard
-      payload={{
-        render: { value_label: 'deploys in the window', link: { text: 'All deploys', href: '/deploys' } },
-        data: { value: 42, previous_value: 40, sparkline: [1, 2, 3] },
-      }}
-    />,
-  );
+const DATA = { value: 42, previous_value: 40, sparkline: [1, 2, 3] };
+const LINKED: MetricCardRender = { value_label: 'deploys in the window', link: { text: 'All deploys', href: '/deploys' } };
+const card = (cardRender = LINKED) => <MetricCard payload={{ render: cardRender, data: DATA }} />;
 
 const drawn = (container: HTMLElement) => ({
   number: screen.queryByText('42') !== null,
@@ -80,17 +75,27 @@ describe('a metric card shorter than its parts', () => {
     [30, { number: true, sparkline: false, wraps: false, link: false }],
   ])('at %i px leaves out the sparkline, then the second caption line, then the link, and keeps the number', (height, expected) => {
     size = { width: 640, height };
-    const { container } = card();
+    const { container } = render(card());
     expect(drawn(container), `a card ${height} px high`).toEqual(expected);
   });
 
   it('draws every part again once its box is tall enough', () => {
     size = { width: 640, height: 60 };
-    const { container } = card();
+    const { container } = render(card());
     expect(drawn(container).link).toBe(false);
 
     resizeAll({ width: 640, height: 200 });
 
     expect(drawn(container)).toEqual({ number: true, sparkline: true, wraps: true, link: true });
+  });
+
+  it('draws a part again once a new payload fits the same box', () => {
+    size = { width: 640, height: 110 };
+    const { container, rerender } = render(card());
+    expect(drawn(container).sparkline).toBe(false);
+
+    rerender(card({ value_label: 'deploys in the window' }));
+
+    expect(drawn(container)).toEqual({ number: true, sparkline: true, wraps: true, link: false });
   });
 });
