@@ -169,6 +169,15 @@ describe('cartesian_chart percent stack', () => {
     await waitFor(() => expect(container.querySelector('.recharts-tooltip-wrapper')?.textContent?.replace(/\s/g, ' ')).toBe('Jul 6 – 12Opened5Closed2'));
   });
 
+  it('titles the x axis by the data x_axis_label in place of the render label, on the axis and in the text alternative', () => {
+    const data: CartesianData = { x_axis_label: 'Week', series: [{ name: 'Opened', points: [{ x: 'Jun 29', y: 3 }, { x: 'Jul 6', y: 5 }] }] };
+    const { container } = render(<CartesianChart payload={{ render: { x_axis: { label: 'Date' }, series: [{ name: 'Opened', type: 'line' }] }, data }} label="Weekly" />);
+    const titles = [...container.querySelectorAll('svg text')].map((node) => node.textContent);
+    expect(titles).toContain('Week');
+    expect(titles).not.toContain('Date');
+    expect(within(alternative('Weekly')).getAllByRole('columnheader', { hidden: true }).map((cell) => cell.textContent)).toEqual(['Week', 'Opened']);
+  });
+
   it('shows the exact share of ordinary values in the tooltip: 1 of 80 is 1.25%, rounded to 1.3%', async () => {
     const data: CartesianData = { series: [{ name: 'Open', points: [{ x: 'Web', y: 1 }] }, { name: 'Closed', points: [{ x: 'Web', y: 79 }] }] };
     const { container } = render(<CartesianChart payload={{ render: STACKED, data }} />);

@@ -101,6 +101,8 @@ export interface CartesianPoint {
 }
 
 export interface CartesianData {
+  /** The title of the x axis in place of `x_axis.label`, such as the grain of a time bucket that changes with the range. */
+  x_axis_label?: string | null;
   series: { name: string | null; points: CartesianPoint[] }[];
 }
 

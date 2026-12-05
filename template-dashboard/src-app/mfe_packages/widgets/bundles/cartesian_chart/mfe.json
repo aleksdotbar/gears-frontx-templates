@@ -37,6 +37,13 @@
             "series"
           ],
           "properties": {
+            "x_axis_label": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The title of the x axis in place of the render's `x_axis.label`, such as the grain of a time bucket that changes with the range. The axis title, the text alternative and the data view use it. Null or absent keeps `x_axis.label`."
+            },
             "series": {
               "type": "array",
               "description": "One entry per series, each with its name and points.",

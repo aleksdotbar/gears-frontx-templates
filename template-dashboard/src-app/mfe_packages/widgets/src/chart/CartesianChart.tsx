@@ -508,6 +508,7 @@ export function CartesianChart({
   if (data.series.length === 0 || data.series.every((series) => series.points.length === 0)) return <WidgetEmpty texts={texts} text={payload.empty_text} />;
 
   const axis = render.x_axis?.type ?? 'category';
+  const xAxisTitle = data.x_axis_label ?? render.x_axis?.label;
   const optionOf = (name: string | null) => seriesOptionOf(render, name);
   const typeOf = (name: string | null) => optionOf(name)?.type ?? 'bar';
   const tones = render.series_tones ?? {};
@@ -574,7 +575,7 @@ export function CartesianChart({
     if (typeof value !== 'number' || axis === 'category') return textOf(value, undefined, locale);
     return axis === 'time' ? tickDates(value) : (durationZeroTick(value, xFormat, locale) ?? formatValue(value, xFormat, locale, 'compact'));
   };
-  const xLabel = render.x_axis?.label ?? texts.columns.x;
+  const xLabel = xAxisTitle ?? texts.columns.x;
   const sizeLabel = render.size_label ?? texts.columns.size;
   // Sized scatter points: the largest delivered size sets the largest bubble, so sizes of all series compare.
   const sizes = data.series.flatMap((series) => series.points.flatMap((point) => (typeof point.size === 'number' ? [point.size] : [])));
@@ -651,7 +652,7 @@ export function CartesianChart({
   };
   const primaryWidth = valueAxisWidth('primary');
   const secondaryWidth = valueAxisWidth('secondary');
-  const xTitle = render.x_axis?.label ? AXIS_TITLE : 0;
+  const xTitle = xAxisTitle ? AXIS_TITLE : 0;
   const rows = rowsOf(data, axis);
   const secondary = data.series.some((_, index) => onSecondary(index));
   // The plot's width with no left margin: the chart less its value axes, or less the right margin without a secondary axis.
@@ -725,7 +726,7 @@ export function CartesianChart({
             <ChartContainer config={config} style={FILL}>
               <ScatterChart margin={{ top: 8, right: 8, bottom: 0, left: firstOverhang }}>
                 <CartesianGrid />
-                <XAxis type="number" dataKey="x" name={xLabel} domain={xTicks ? [xTicks[0], xTicks[xTicks.length - 1]] : axis === 'value' ? ['auto', 'auto'] : ['dataMin', 'dataMax']} ticks={xTicks ?? undefined} padding={bubblePadding.x} tickLine={false} axisLine={false} tickFormatter={(value: number) => tickText(value)} height={xAxisHeight(table.rows.reduce((max, row) => Math.max(max, tickText(row[1 + shift]).length), 0))} label={titleOf(render.x_axis?.label, 'x')} {...xTick} />
+                <XAxis type="number" dataKey="x" name={xLabel} domain={xTicks ? [xTicks[0], xTicks[xTicks.length - 1]] : axis === 'value' ? ['auto', 'auto'] : ['dataMin', 'dataMax']} ticks={xTicks ?? undefined} padding={bubblePadding.x} tickLine={false} axisLine={false} tickFormatter={(value: number) => tickText(value)} height={xAxisHeight(table.rows.reduce((max, row) => Math.max(max, tickText(row[1 + shift]).length), 0))} label={titleOf(xAxisTitle, 'x')} {...xTick} />
                 <YAxis
                   yAxisId="primary"
                   tick={ONE_LINE_TICK}
@@ -919,7 +920,7 @@ export function CartesianChart({
   const longest = rows.reduce((max, row) => Math.max(max, tickText(row.x ?? null).length), 0);
   // A horizontal chart writes its categories beside the plot: the axis takes their width, up to a third of the chart.
   const categoryColumn = Math.max(48, Math.round(width / 3));
-  const categoryWidth = Math.min(Math.ceil(longest * TICK_CHAR_WIDTH) + 12, categoryColumn) + (render.x_axis?.label ? AXIS_TITLE : 0);
+  const categoryWidth = Math.min(Math.ceil(longest * TICK_CHAR_WIDTH) + 12, categoryColumn) + (xAxisTitle ? AXIS_TITLE : 0);
   // A value axis along a horizontal chart is as tall as its ticks, and its own title when it has one.
   const valueAxisHeight = (side: 'primary' | 'secondary') => 30 + ((side === 'primary' ? render.y_axis : render.y_axis_secondary)?.label ? AXIS_TITLE : 0);
   const plotWidth = horizontal ? width - categoryWidth - 8 : levelPlotWidth - leftOverhang - rightOverhang;
@@ -1123,7 +1124,7 @@ export function CartesianChart({
                   width={categoryWidth}
                   tick={TICK}
                   tickFormatter={(value: string | number) => axisTick(value)}
-                  label={titleOf(render.x_axis?.label, 'primary')}
+                  label={titleOf(xAxisTitle, 'primary')}
                   tickLine={false}
                   axisLine={false}
                   minTickGap={every ? 0 : 4}
@@ -1135,7 +1136,7 @@ export function CartesianChart({
                   type={axis === 'category' ? 'category' : 'number'}
                   domain={axis === 'category' ? undefined : ['dataMin', 'dataMax']}
                   tickFormatter={(value: string | number) => axisTick(value)}
-                  label={titleOf(render.x_axis?.label, 'x')}
+                  label={titleOf(xAxisTitle, 'x')}
                   tickLine={false}
                   axisLine={false}
                   minTickGap={every ? 0 : TICK_GAP.auto}
