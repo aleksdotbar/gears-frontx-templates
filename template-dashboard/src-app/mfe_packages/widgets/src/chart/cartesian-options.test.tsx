@@ -975,6 +975,13 @@ describe('cartesian_chart series tones', () => {
     expect(tones.map((_, index) => colourOf(container, `s${index}`))).toEqual(['var(--muted-foreground)', 'var(--success)', 'var(--warning)', 'var(--danger)', 'var(--info)']);
   });
 
+  it('draws a series of series_colors in its own colour, before its tone, and each other series keeps its palette colour', () => {
+    const data: CartesianData = { series: ['Claude', 'Copilot', 'Other'].map((name) => ({ name, points: [{ x: 'Web', y: 1 }] })) };
+    const render_ = { series_colors: { Claude: '#D97757', toString: '#000000' }, series_tones: { Claude: 'danger', Copilot: 'info' } } as const;
+    const { container } = render(<CartesianChart payload={{ render: render_, data }} label="Tools" />);
+    expect([0, 1, 2].map((index) => colourOf(container, `s${index}`))).toEqual(['#D97757', 'var(--info)', 'var(--chart-2)']);
+  });
+
   it('keeps the palette colour of a series named like an object property, and of an unnamed series', () => {
     const data: CartesianData = { series: ['toString', 'constructor', null].map((name) => ({ name, points: [{ x: 'Web', y: 1 }] })) };
     const { container } = render(<CartesianChart payload={{ render: { series_tones: { other: 'danger' } }, data }} label="Names" />);
