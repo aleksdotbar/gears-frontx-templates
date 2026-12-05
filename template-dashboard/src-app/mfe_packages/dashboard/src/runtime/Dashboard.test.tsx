@@ -1952,18 +1952,27 @@ describe('variables from the host', () => {
 
     /**
      * Shows the variables dashboard with `cells` on a root whose served file a reload replaces, and waits until it draws
-     * `drawn`. A request whose path `refuses` fails.
+     * `drawn`. A request whose path `refuses` fails, and one whose path `holds` waits for the promise it gives.
      */
     const showServed = async (
       cells: unknown[],
       drawn: unknown[] | undefined,
-      { keepWhileReloading = true, entries: given = entriesWithValues, refuses = () => false }: { keepWhileReloading?: boolean; entries?: typeof entriesWithValues; refuses?: (path: string) => boolean } = {},
+      {
+        keepWhileReloading = true,
+        entries: given = entriesWithValues,
+        refuses = () => false,
+        holds = () => undefined,
+      }: { keepWhileReloading?: boolean; entries?: typeof entriesWithValues; refuses?: (path: string) => boolean; holds?: (path: string) => Promise<void> | undefined } = {},
     ) => {
       let file = fileOf(undefined, cells);
       const counting = countingHost(file);
       const host: DashboardHost = {
         loadFile: () => Promise.resolve(file),
-        request: (request, signal) => (refuses(request.path) ? Promise.reject(new Error('500')) : counting.host.request(request, signal)),
+        request: async (request, signal) => {
+          if (refuses(request.path)) throw new Error('500');
+          await holds(request.path);
+          return counting.host.request(request, signal);
+        },
       };
       const root = new DashboardRoot({ host, entries: given, origin: 'http://localhost', keepWhileReloading });
       const view = render(<PeriodHost root={root} dashboardId={VARIABLES_ID} theme="light" language="en" />);
@@ -2123,6 +2132,36 @@ describe('variables from the host', () => {
     const SECOND = titled(CELLS[3], 'Second');
     // The same place and id suffix with another widget type, as a host that changes a chart's kind writes it.
     const RETYPED = { ...FIRST, widget: { id: markdownId.replace(/~[^~]+$/, FIRST.widget.id.slice(FIRST.widget.id.lastIndexOf('~'))), title: 'First', render: { body: 'Retyped' } } };
+
+    it('keeps the drawing of a cell whose widget changes its type, in its frame and busy, until the new widget draws', async () => {
+      const SUMMARY = '/api/demo/repos/summary';
+      const retyped = {
+        ...FIRST,
+        widget: { ...FIRST.widget, id: FIRST.widget.id.replace('.metric_card.v1~', '.summary_card.v1~'), data: { request: { method: 'GET', path: SUMMARY }, transform: "{'rows': [{'label': 'Days', 'value': response.value}]}" } },
+      };
+      let release = () => undefined as void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let asked = false;
+      const { root, view, reloadWith } = await showServed([heading, FIRST, SECOND], [HEADING_DRAWN, 'value 30', 'value null'], {
+        holds: (path) => (path === SUMMARY ? ((asked = true), held) : undefined),
+      });
+      const before = { title: screen.getByText('First'), output: shadowOutput(view.container, FIRST.widget.id) };
+      const loaders = watchLoaders();
+      reloadWith([heading, retyped, SECOND]);
+      await waitFor(() => expect(asked).toBe(true), { timeout: 5000 });
+      // While the new widget waits for its data, its frame shows the drawing of the widget before it, busy.
+      expect(screen.getByText('First')).toBe(before.title);
+      expect(before.output?.isConnected).toBe(true);
+      expect(before.output?.textContent).toBe('value 30');
+      expect(before.title.closest('[data-cell-frame]')?.querySelector('[aria-busy="true"]')).not.toBeNull();
+      release();
+      await waitFor(() => expect(values(view.container)).toEqual([HEADING_DRAWN, HEADING_DRAWN, 'value null']), { timeout: 5000 });
+      expect(before.output?.isConnected).toBe(false);
+      expect(loaders.frames).toEqual([]);
+      loaders.stop();
+      await waitFor(() => expect(root.registry!.getExtension(extensionIdOf(FIRST.widget.id, 'cell', METRIC))).toBeUndefined(), { timeout: 5000 });
+      view.unmount();
+    }, 20_000);
 
     it.each([
       ['removed', [heading, SECOND], [HEADING_DRAWN, 'value null']],
