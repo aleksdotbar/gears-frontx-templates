@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CartesianData, CartesianRender, FunnelData, FunnelRender, RadarData, RadarRender, TreemapData, TreemapRender, WaterfallData, WaterfallRender } from '../types';
+import type { CartesianData, CartesianRender, FunnelData, FunnelRender, PieRender, RadarData, RadarRender, TreemapData, TreemapRender, WaterfallData, WaterfallRender } from '../types';
 import type { ValueFormat } from '@gears-frontx/frontx-dashboard-root/contract';
 import { DEFAULT_WIDGET_TEXTS, type WidgetTexts } from '../states';
 import { CartesianChart, checkCartesian } from './CartesianChart';
@@ -632,6 +632,21 @@ describe('pie_chart', () => {
     const legend = () => [...container.querySelectorAll('.recharts-legend-wrapper [class*="legendItem"]')].map((item) => item.textContent);
     await waitFor(() => expect(legend()).toHaveLength(12));
     expect(legend()).toEqual(slices.map((slice) => `${slice.label} ${slice.value}`));
+  });
+
+  it('writes the share of each slice after its value in the legend and the tooltip under legend_share, and the value alone otherwise', async () => {
+    const slices = [{ label: 'Bug', value: 1086 }, { label: 'Task', value: 444 }, { label: 'Spike', value: null }];
+    const legendOf = async (render_: PieRender) => {
+      const { container, unmount } = render(<PieChart payload={{ render: render_, data: { slices } }} />);
+      const items = () => [...container.querySelectorAll('.recharts-legend-wrapper [class*="legendItem"]')].map((item) => item.textContent);
+      await waitFor(() => expect(items()).toHaveLength(3));
+      const shown = items();
+      unmount();
+      return shown;
+    };
+
+    expect(await legendOf({ legend_share: true })).toEqual(['Bug 1,086 · 70.98%', 'Task 444 · 29.02%', 'Spike']);
+    for (const render_ of [{}, { legend_share: false }]) expect(await legendOf(render_), JSON.stringify(render_)).toEqual(['Bug 1,086', 'Task 444', 'Spike']);
   });
 
   it('writes no slice label without slice_labels, as before', () => {
