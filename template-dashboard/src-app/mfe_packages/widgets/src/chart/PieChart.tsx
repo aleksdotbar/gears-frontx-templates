@@ -138,7 +138,7 @@ export function PieChart({
   // which keeps every share. The legend, the tooltip and the text alternative show the delivered values.
   const largest = data.slices.reduce((most, slice) => Math.max(most, Math.abs(slice.value ?? 0)), 0);
   const drawnOf = (value: number) => (Number.isFinite(sum) ? value : value / largest);
-  // Each slice carries its own fill, the series colour the kit chart writes for its key.
+  // Each slice carries its own fill, the series colour the kit chart writes for its key. The key `p<index>` also ranks the slice in the legend.
   const rows = data.slices.map((slice, index) => ({ key: `p${index}`, value: drawnOf(slice.value ?? 0), fill: `var(--color-p${index})` }));
   const table: ValuesTable = { columns: [texts.columns.label, texts.columns.value], rows: data.slices.map((slice) => [slice.label, slice.value]) };
   const [first, second] = render.radius ?? [];
@@ -190,7 +190,7 @@ export function PieChart({
                   />
                 )}
               </Pie>
-              {legendOf(legend, 'key')}
+              {legendOf(legend, 'key', (item) => Number(String(item.value).slice(1)))}
             </RechartsPieChart>
           </ChartContainer>
         )}

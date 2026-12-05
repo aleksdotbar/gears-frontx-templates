@@ -626,6 +626,14 @@ describe('pie_chart', () => {
     expect(rows.map((row) => row.textContent)).toEqual(['LabelValue', 'North25%', 'South0%', '']);
   });
 
+  it('lists the legend in slice order, also from the eleventh slice on', async () => {
+    const slices = Array.from({ length: 12 }, (_, index) => ({ label: `Slice ${index + 1}`, value: 12 - index }));
+    const { container } = render(<PieChart payload={{ render: {}, data: { slices } }} />);
+    const legend = () => [...container.querySelectorAll('.recharts-legend-wrapper [class*="legendItem"]')].map((item) => item.textContent);
+    await waitFor(() => expect(legend()).toHaveLength(12));
+    expect(legend()).toEqual(slices.map((slice) => `${slice.label} ${slice.value}`));
+  });
+
   it('writes no slice label without slice_labels, as before', () => {
     for (const render_ of [{}, { slice_labels: 'none' as const }]) {
       const { container, unmount } = render(<PieChart payload={{ render: render_, data: { slices: [{ label: 'North', value: 70 }, { label: 'South', value: 30 }] } }} />);
