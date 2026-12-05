@@ -182,6 +182,30 @@ describe('CellFrame', () => {
     document.head.replaceChildren();
   });
 
+  it('keeps a subtitle on one line ended in an ellipsis under subtitle_overflow truncate, the full text on hover and as the cell description, and clamps it to two lines otherwise', async () => {
+    const fs = (await import(/* @vite-ignore */ 'node:fs' as string)) as { readFileSync(path: URL, encoding: 'utf8'): string };
+    const here = import.meta.url;
+    document.head.append(Object.assign(document.createElement('style'), { textContent: fs.readFileSync(new URL('./frame.module.css', here), 'utf8') }));
+    const subtitle = 'Counts every person who pushed a commit or reviewed a pull request in the range';
+    const drawn = (subtitleOverflow?: 'clamp' | 'truncate') => {
+      const { unmount } = render(<CellFrame title="Active contributors" subtitle={subtitle} subtitleOverflow={subtitleOverflow} state="shown" />);
+      const shown = screen.getByText(subtitle);
+      const style = getComputedStyle(shown);
+      const result = { lines: style.whiteSpace === 'nowrap' ? 'one' : 'clamped', end: style.textOverflow, hover: shown.getAttribute('title'), description: screen.getByRole('group').getAttribute('aria-describedby') === shown.id };
+      unmount();
+      return result;
+    };
+
+    expect(drawn('truncate')).toEqual({ lines: 'one', end: 'ellipsis', hover: subtitle, description: true });
+    for (const overflow of [undefined, 'clamp'] as const) expect(drawn(overflow), `subtitle_overflow ${String(overflow)}`).toEqual({ lines: 'clamped', end: '', hover: subtitle, description: true });
+    document.head.replaceChildren();
+  });
+
+  it('writes no hover title for a subtitle when the cell has none', () => {
+    render(<CellFrame title="Active contributors" subtitleOverflow="truncate" state="shown" />);
+    expect(screen.getByRole('group').querySelector('[title]')).toBeNull();
+  });
+
   it('shows the description of a cell without a title, with no empty title element', () => {
     render(<CellFrame description="Only a line" state="shown" />);
     const badge = screen.getByTitle('Only a line');
