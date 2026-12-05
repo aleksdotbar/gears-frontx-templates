@@ -1232,7 +1232,8 @@ One `entry_mf` instance per widget type, each in its own widget bundle (`widgets
           "description": "Optional column key. Its value in a row names the row colour: success, warning, error, or info."
         },
         "search": { "type": "boolean", "default": false, "description": "Optional search box above the grid. It keeps the rows whose shown text (formatted numbers, badge text, progress percents and link text; sparklines are not searched) contains the typed text, ignoring case, in any column, and shows the first page. Without it, false." },
-        "column_widths": { "enum": ["shared", "content"], "default": "shared", "description": "Optional way the columns get their widths. shared (the default): the columns share the grid's width, each column's width is its track, and a long value wraps. content: each column is as wide as its widest value or its title, every value stays on one line, and a grid wider than its cell scrolls sideways inside it." }
+        "column_widths": { "enum": ["shared", "content"], "default": "shared", "description": "Optional way the columns get their widths. shared (the default): the columns share the grid's width, each column's width is its track, and a long value wraps. content: each column is as wide as its widest value or its title, every value stays on one line, and a grid wider than its cell scrolls sideways inside it." },
+        "row_numbers": { "type": "boolean", "default": false, "description": "true: a first column titled # numbers the shown rows from 1, in the shown order: after a sort it numbers the sorted rows, and a later page goes on from the page before. It cannot be sorted, and it stays in place with frozen columns. Without it, false." }
       }
     }
   ],
