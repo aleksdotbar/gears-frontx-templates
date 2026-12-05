@@ -128,6 +128,37 @@ describe('CellFrame', () => {
     }
   });
 
+  it('makes a truncated subtitle that overflows its one line a collapsed button that shows the full text, with the full text on hover', async () => {
+    const fs = (await import(/* @vite-ignore */ 'node:fs' as string)) as { readFileSync(path: URL, encoding: 'utf8'): string };
+    const here = import.meta.url;
+    document.head.append(Object.assign(document.createElement('style'), { textContent: fs.readFileSync(new URL('./frame.module.css', here), 'utf8') }));
+    const user = userEvent.setup();
+    const line = 'Counts every person who pushed a commit or reviewed a pull request in the range';
+    // One line cut by its width: the text is wider than the line, and exactly as high.
+    const sizes = [
+      vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(600),
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(200),
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(20),
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(20),
+    ];
+    try {
+      render(<CellFrame title="Active contributors" subtitle={line} subtitleOverflow="truncate" state="shown" />);
+      const toggle = screen.getByRole('button', { name: line, expanded: false });
+      expect(toggle.getAttribute('title')).toBe(line);
+      expect(getComputedStyle(toggle).whiteSpace).toBe('nowrap');
+      await user.tab();
+      expect(document.activeElement).toBe(toggle);
+      await user.keyboard('{Enter}');
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(getComputedStyle(toggle).whiteSpace).toBe('normal');
+      await user.click(toggle);
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    } finally {
+      for (const size of sizes) size.mockRestore();
+      document.head.replaceChildren();
+    }
+  });
+
   it('keeps a subtitle that fits its two lines plain text with no tab stop', () => {
     const line = 'Merge commits are left out';
     render(<CellFrame title="Orders" subtitle={line} state="shown" />);
