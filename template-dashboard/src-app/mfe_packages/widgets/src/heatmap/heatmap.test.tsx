@@ -304,6 +304,28 @@ describe('heatmap', () => {
   });
 });
 
+describe('heatmap matrix cell values', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('writes a matrix cell value whole or not at all, as a calendar tile does, and keeps it in the cell name', () => {
+    // jsdom lays nothing out: a cell is 36 px wide and its text 8 px a character, so 1,234 is cut and 12 fits.
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+      return this.classList.contains('heatCell') ? (this.textContent ?? '').length * 8 : 0;
+    });
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      return this.classList.contains('heatCell') ? 36 : 0;
+    });
+    const payload = { render: { show_cell_values: true }, data: { rows: [{ x: 'Mon', y: 'Web', value: 1234 }, { x: 'Tue', y: 'Web', value: 12 }] } };
+    const { container } = render(<Heatmap payload={payload} label="Reviews" />);
+    const values = [...container.querySelectorAll<HTMLElement>('[data-heat-value]')].map((value) => [value.textContent, value.hidden]);
+    expect(values).toEqual([
+      ['1,234', true],
+      ['12', false],
+    ]);
+    expect(screen.getByRole('img', { name: 'Mon, Web: 1,234' })).toBeTruthy();
+  });
+});
+
 // Thursday 2026-10-01 to Tuesday 2026-11-03; 2026-10-02 has no row, 2026-10-05 a null value.
 const DAYS: HeatmapData = {
   rows: [

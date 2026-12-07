@@ -17,6 +17,22 @@ const FLOOR_MIX = 20;
 /** The least room between two x labels of a matrix that names only every second (or third, ...) column. */
 const LABEL_SPACE = 4;
 
+/**
+ * Shows each cell value whole or not at all: one that its tile would cut is hidden, and the tile still names it. All
+ * are shown first and measured together, then the cut ones are hidden, so the page is laid out once.
+ */
+function hideCutValues(root: HTMLElement) {
+  const values = [...root.querySelectorAll<HTMLElement>('[data-heat-value]')];
+  for (const value of values) value.hidden = false;
+  const cut = values.map((value) => {
+    const tile = value.parentElement as HTMLElement;
+    return tile.scrollWidth > tile.clientWidth || tile.scrollHeight > tile.clientHeight;
+  });
+  values.forEach((value, index) => {
+    value.hidden = cut[index];
+  });
+}
+
 /** Which x categories a matrix names under its columns: every `step`-th from the first, each at most `room` px wide. */
 interface ColumnLabels {
   step: number;
@@ -154,6 +170,7 @@ export function Heatmap({
   useLayoutEffect(() => {
     if (!matrixGrid) return;
     const fit = () => {
+      hideCutValues(matrixGrid);
       const tile = matrixGrid.querySelector<HTMLElement>(`.${styles.heatCell}`);
       const labels = [...matrixGrid.querySelectorAll<HTMLElement>(`.${styles.heatColumnAxis}`)];
       if (!tile || labels.length === 0) return;
@@ -171,17 +188,7 @@ export function Heatmap({
     if (!calendarBox) return;
     const fit = () => {
       setCalendarScrolls(calendarBox.scrollWidth > calendarBox.clientWidth);
-      // A value is shown whole or not at all: one that its tile would cut is hidden, and the tile still names it.
-      // All are shown first and measured together, then the cut ones are hidden, so the page is laid out once.
-      const values = [...calendarBox.querySelectorAll<HTMLElement>('[data-heat-value]')];
-      for (const value of values) value.hidden = false;
-      const cut = values.map((value) => {
-        const tile = value.parentElement as HTMLElement;
-        return tile.scrollWidth > tile.clientWidth || tile.scrollHeight > tile.clientHeight;
-      });
-      values.forEach((value, index) => {
-        value.hidden = cut[index];
-      });
+      hideCutValues(calendarBox);
     };
     // The box keeps its size when the tiles change theirs, so the grid inside it is watched too.
     const observer = new ResizeObserver(fit);
