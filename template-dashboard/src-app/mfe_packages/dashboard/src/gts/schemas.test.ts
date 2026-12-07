@@ -255,6 +255,7 @@ describe('the render_widget action', () => {
     ['max_decimals on a duration', { value_format: { value_type: 'duration', unit: 'h', max_decimals: 1 } }],
     ['max_decimals on a currency', { value_format: { value_type: 'currency', currency: 'EUR', max_decimals: 2 } }],
     ['a compound duration', { value_format: { value_type: 'duration', unit: 'h', compound: true } }],
+    ['a compound duration up to hours', { value_format: { value_type: 'duration', unit: 's', compound: true, compound_max: 'h' } }],
     ['decimals on a duration that is not compound', { value_format: { value_type: 'duration', unit: 'h', compound: false, decimals: 1 } }],
     ['max_decimals on a duration that is not compound', { value_format: { value_type: 'duration', unit: 'h', compound: false, max_decimals: 1 } }],
     ['a title', { title: 'Open pull requests' }],
@@ -287,6 +288,10 @@ describe('the render_widget action', () => {
     ['decimals on a compound duration', { value_type: 'duration', unit: 'h', compound: true, decimals: 1 }, '/payload/value_format'],
     ['max_decimals on a compound duration', { value_type: 'duration', unit: 'h', compound: true, max_decimals: 1 }, '/payload/value_format'],
     ['a compound that is not a boolean', { value_type: 'duration', unit: 'h', compound: 'yes' }, '/payload/value_format/compound'],
+    ['compound_max on a duration that is not compound', { value_type: 'duration', unit: 'h', compound_max: 'h' }, '/payload/value_format'],
+    ['compound_max on a duration with compound false', { value_type: 'duration', unit: 'h', compound: false, compound_max: 'h' }, '/payload/value_format'],
+    ['compound_max outside its units', { value_type: 'duration', unit: 'h', compound: true, compound_max: 'ms' }, '/payload/value_format/compound_max'],
+    ['compound_max with max_decimals', { value_type: 'duration', unit: 'h', compound: true, compound_max: 'h', max_decimals: 1 }, '/payload/value_format'],
   ])('rejects a value_format with %s', (_name, valueFormat, path) => {
     let paths: string[] = [];
     try {

@@ -30,6 +30,15 @@
       "type": "boolean",
       "description": "Optional, for a duration only. When true, the value shows as its two largest whole parts with narrow unit labels: 52 h shows as 2d 4h and 90 s as 1m 30s. The first part is the largest unit the value reaches at the precision the smaller units would show it: a day in whole minutes, an hour or a minute in whole seconds, a second in whole milliseconds; a value that reaches no second shows in whole milliseconds, and one that rounds to no millisecond shows as 0 in its own unit, such as 0h. So 23.5 h shows as 23h 30m, 59.6 s as 1m and 600 ms as 600ms. Each part rounds to the precision of the part after it and carries, so 47.9 h shows as 2d; from one second up the smallest part is seconds, so 1500 ms shows as 2s and 999.6 ms as 1s. A part has no group separator: 1234.5 d shows as 1234d 12h. A negative value carries its sign on the first part only: -52 h shows as -2d 4h and -59.6 s as -1m. Not allowed with decimals or max_decimals when true: the parts are whole by definition. Without it, or when false, the value shows in its unit."
     },
+    "compound_max": {
+      "enum": [
+        "d",
+        "h",
+        "min",
+        "s"
+      ],
+      "description": "Optional, for a compound duration only. The largest part it shows: the value shows as its two largest whole parts by the rule of compound, but a part larger than this one is counted in this one, and the count of the first part has group separators. With h, 52 h shows as 52h, 983640 s as 273h 14m, 16078.5 h as 16,078h 30m, 400 s as 6m 40s and 45 s as 45s. Not allowed when compound is absent or false."
+    },
     "currency": {
       "type": "string",
       "pattern": "^[A-Z]{3}$",
@@ -173,6 +182,13 @@
                 "max_decimals"
               ]
             }
+          ]
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "compound_max"
           ]
         }
       }

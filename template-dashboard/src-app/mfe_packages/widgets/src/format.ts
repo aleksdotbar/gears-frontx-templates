@@ -27,17 +27,17 @@ const PARTS: readonly (readonly [part: DurationUnit, next: DurationUnit | null, 
 
 /**
  * A duration in `unit` as its two largest whole parts, the first one signed: 52 h is 2 d and 4 h, and 59.6 s carries
- * to 1 min, while 23.5 h, short of a day in minutes, is 23 h and 30 min. Below one second it is whole milliseconds,
- * and a value that rounds to no millisecond is 0 in its own unit. Null when the value in milliseconds is beyond the
- * largest number.
+ * to 1 min, while 23.5 h, short of a day in minutes, is 23 h and 30 min. No part is larger than `max`: 52 h up to h is
+ * 52 h. Below one second it is whole milliseconds, and a value that rounds to no millisecond is 0 in its own unit.
+ * Null when the value in milliseconds is beyond the largest number.
  */
-function durationPartsOf(value: number, unit: DurationUnit): DurationPart[] | null {
+function durationPartsOf(value: number, unit: DurationUnit, max: Exclude<DurationUnit, 'ms'> = 'd'): DurationPart[] | null {
   const ms = Math.abs(value) * UNIT_MS[unit];
   if (!Number.isFinite(ms)) return null;
   if (Math.round(ms) === 0) return [[0, unit]];
 
   const sign = Math.sign(value);
-  for (const [part, next, reach] of PARTS) {
+  for (const [part, next, reach] of PARTS.slice(PARTS.findIndex(([largest]) => largest === max))) {
     const size = UNIT_MS[part];
     if (Math.round(ms / UNIT_MS[reach]) * UNIT_MS[reach] < size) continue;
 
@@ -51,9 +51,12 @@ function durationPartsOf(value: number, unit: DurationUnit): DurationPart[] | nu
   return [[sign * Math.round(ms), 'ms']];
 }
 
-/** Duration parts as the host language lists units in their narrow form, such as 2d 4h in English. */
-function formatDurationParts(parts: DurationPart[], locale: string): string {
-  const texts = parts.map(([amount, unit]) => new Intl.NumberFormat(locale, { style: 'unit', unit: UNIT[unit], unitDisplay: 'narrow', useGrouping: false }).format(amount));
+/**
+ * Duration parts as the host language lists units in their narrow form, such as 2d 4h in English. A part has no group
+ * separator, except the first part of a duration up to a largest part (`grouped`), whose count can run past a thousand.
+ */
+function formatDurationParts(parts: DurationPart[], locale: string, grouped = false): string {
+  const texts = parts.map(([amount, unit], index) => new Intl.NumberFormat(locale, { style: 'unit', unit: UNIT[unit], unitDisplay: 'narrow', useGrouping: grouped && index === 0 }).format(amount));
   return new Intl.ListFormat(locale, { type: 'unit', style: 'narrow' }).format(texts);
 }
 
@@ -143,8 +146,9 @@ export function formatShare(formatter: Intl.NumberFormat, share: number): string
 export function formatValue(value: number | null | undefined, format: ValueFormat | undefined, locale: string, notation?: 'standard' | 'compact'): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '';
   const compoundUnit = compoundDurationUnitOf(format);
-  const parts = compoundUnit ? durationPartsOf(value, compoundUnit) : null;
-  if (parts) return formatDurationParts(parts, intlLocaleOf(locale));
+  const max = format?.value_type === 'duration' && format.compound === true ? format.compound_max : undefined;
+  const parts = compoundUnit ? durationPartsOf(value, compoundUnit, max) : null;
+  if (parts) return formatDurationParts(parts, intlLocaleOf(locale), max !== undefined);
   const formatter = new Intl.NumberFormat(intlLocaleOf(locale), { ...optionsOf(format), notation });
   const shown = format?.value_type === 'percent' ? formatShare(formatter, value) : formatter.format(value);
   const text = shown === formatter.format(-0) ? formatter.format(0) : shown;
