@@ -20,6 +20,14 @@ const DATA: HeatmapData = {
 
 const figure = (name: string) => within(screen.getByRole('figure', { name }));
 
+/** The colour mix of each tile, in drawn order, of a heatmap drawn and removed again. */
+function renderTiles(options: HeatmapRender, data: HeatmapData) {
+  const { container, unmount } = render(<Heatmap payload={{ render: options, data }} />);
+  const mixes = [...container.querySelectorAll<HTMLElement>('[role="img"]')].map((tile) => tile.style.getPropertyValue('--heat-mix'));
+  unmount();
+  return mixes;
+}
+
 describe('heatmap', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -69,6 +77,20 @@ describe('heatmap', () => {
     expect(tiles[3].textContent).toBe('9');
     expect(tiles[1].textContent).toBe('');
     expect(tiles[1].className).toContain('heatEmpty');
+  });
+
+  it('colours a tile by the rank of its value with color_scale quantile, so one outlier does not wash out the others', () => {
+    const data: HeatmapData = { rows: [1, 2, 3, 4, 1000].map((value, index) => ({ x: `c${index}`, y: 'r', value })) };
+    expect(renderTiles({}, data)).toEqual(['20%', '20%', '20%', '20%', '100%']);
+    expect(renderTiles({ color_scale: 'quantile' }, data)).toEqual(['20%', '40%', '60%', '80%', '100%']);
+    // Equal values share a rank, and one value alone takes the full colour, as on the linear scale.
+    expect(renderTiles({ color_scale: 'quantile' }, { rows: [{ x: 'a', y: 'r', value: 5 }, { x: 'b', y: 'r', value: 5 }, { x: 'c', y: 'r', value: 9 }] })).toEqual(['20%', '20%', '100%']);
+    expect(renderTiles({ color_scale: 'quantile' }, { rows: [{ x: 'a', y: 'r', value: 5 }] })).toEqual(['100%']);
+  });
+
+  it('fails its own check for scale ends on a quantile scale', () => {
+    expect(checkHeatmap({ color_scale: 'quantile', min_value: 0 })).toBe('heatmap: min_value and max_value apply only to a linear color_scale');
+    expect(checkHeatmap({ color_scale: 'quantile', max_value: null })).toBeNull();
   });
 
   it('draws the lowest value at the colour floor, so it never reads like a tile without a value', () => {
