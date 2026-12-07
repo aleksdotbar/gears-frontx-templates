@@ -1069,24 +1069,41 @@ export function CartesianChart({
   const categoryWidth = Math.min(Math.ceil(longest * TICK_CHAR_WIDTH) + 12, Math.max(48, Math.round(width / 3))) + (render.x_axis?.label ? AXIS_TITLE : 0);
   // A value axis along a horizontal chart is as tall as its ticks, and its own title when it has one.
   const valueAxisHeight = (side: 'primary' | 'secondary') => 30 + ((side === 'primary' ? render.y_axis : render.y_axis_secondary)?.label ? AXIS_TITLE : 0);
-  const plotWidth = horizontal ? width - categoryWidth - 8 : levelPlotWidth - rotatedOverhang;
   // A horizontal bar's thickness: its share of the plot's height.
   const plotHeight = height - valueAxisHeight('primary') - (secondary ? valueAxisHeight('secondary') : 0) - 8;
-  const barWidth = barSlots > 0 && rows.length > 0 ? Math.min(((horizontal ? plotHeight : plotWidth) * 0.8) / rows.length / barSlots, render.max_bar_width ?? Infinity) : 0;
-  const labels = render.value_labels ?? 'never';
-  // A horizontal bar needs the height of its value's line, a vertical one the width of a value.
-  const showValues = barSlots > 0 && (labels === 'always' || (labels === 'auto' && barWidth >= (horizontal ? VALUE_LABEL_HEIGHT + 2 : MIN_LABELLED_BAR)));
 
   // Category tick labels: each category is labelled, its label cut with an ellipsis to the room its tick has (the slot's
   // width on an upright chart, the category axis on a horizontal one, a third of the height when turned), with the full
   // name on hover. Only where a slot cannot hold even a short label does the axis label every 2nd, 3rd... category.
   // A value or time axis draws its own few number ticks, which minTickGap keeps apart.
   const categories = axis === 'category';
-  const slot = rows.length > 0 ? (horizontal ? plotHeight : plotWidth) / rows.length : 0;
   const level = !horizontal && angle === 0;
   const needed = horizontal ? TICK_TEXT_HEIGHT : level ? Math.min(longest, MIN_LABEL_CHARS + 1) * TICK_CHAR_WIDTH + 8 : TICK_TEXT_HEIGHT / sine;
-  const tickStep = slot > 0 ? Math.max(1, Math.ceil(needed / slot)) : 1;
+  const slotIn = (length: number) => (rows.length > 0 ? length / rows.length : 0);
+  // The step is judged before the room kept at the plot's edges, so that room never changes which categories are labelled.
+  const edgelessSlot = slotIn(horizontal ? plotHeight : levelPlotWidth - rotatedOverhang);
+  const tickStep = edgelessSlot > 0 ? Math.max(1, Math.ceil(needed / edgelessSlot)) : 1;
+  // Without bars the first and the last tick stand on the plot's edges, and a labelled one runs past its edge: a level
+  // label by half its width, cut to the room of a plot without edge room, which only narrows the plot and so never
+  // lengthens a cut; a turned label ends at its tick, its line about a line's height right of it.
+  const edgeTicks = !horizontal && categories && bands === 0 && rows.length > 1;
+  const edgeRunOf = (row: number) => {
+    if (!edgeTicks || row % tickStep !== 0) return 0;
+    if (!level) return Math.ceil(TICK_TEXT_HEIGHT * sine);
+    const shown = cutLabel(tickText(rows[row].x ?? null), charsIn(tickStep * edgelessSlot - 8));
+    return Math.ceil((shown.length * TICK_CHAR_WIDTH) / 2);
+  };
+  const leftRoom = level ? leftMarginOf(edgeRunOf(0)) : rotatedOverhang;
+  const rightRoom = Math.max(0, edgeRunOf(rows.length - 1) - (secondary ? secondaryWidth : 8));
+  const plotWidth = horizontal ? width - categoryWidth - 8 : levelPlotWidth - leftRoom - rightRoom;
+  const slot = slotIn(horizontal ? plotHeight : plotWidth);
   const labelChars = horizontal ? charsIn(categoryWidth - 12 - (render.x_axis?.label ? AXIS_TITLE : 0)) : level ? charsIn(tickStep * slot - 8) : turnedChars;
+
+  const barWidth = barSlots > 0 && rows.length > 0 ? Math.min(((horizontal ? plotHeight : plotWidth) * 0.8) / rows.length / barSlots, render.max_bar_width ?? Infinity) : 0;
+  const labels = render.value_labels ?? 'never';
+  // A horizontal bar needs the height of its value's line, a vertical one the width of a value.
+  const showValues = barSlots > 0 && (labels === 'always' || (labels === 'auto' && barWidth >= (horizontal ? VALUE_LABEL_HEIGHT + 2 : MIN_LABELLED_BAR)));
+
   const categoryTick = (base: typeof TICK) => (props: TextProps & { payload?: { value?: string | number } }) => {
     const full = tickText(props.payload?.value ?? null);
     return <CategoryTick {...props} {...base} full={full} shown={cutLabel(full, labelChars)} />;
@@ -1212,9 +1229,9 @@ export function CartesianChart({
               margin={{
                 top: horizontal ? 8 : showValues && hasEndLabel ? 34 : showValues || hasEndLabel || hasMaxMark ? 20 : 8,
                 // A horizontal chart writes bar values and line names right of their ends.
-                right: horizontal ? (showValues || hasEndLabel ? 48 : 16) : secondary ? 0 : 8,
+                right: horizontal ? (showValues || hasEndLabel ? 48 : 16) : (secondary ? 0 : 8) + rightRoom,
                 bottom: 0,
-                left: rotatedOverhang,
+                left: leftRoom,
               }}
               onClick={
                 onPick

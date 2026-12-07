@@ -246,3 +246,53 @@ describe('cartesian_chart room left of a turned first label', () => {
     expect(labelLeft).toBeLessThan(2);
   });
 });
+
+describe('cartesian_chart labels at the edges of a category axis', () => {
+  const MONTHS = ['Aug 1', 'Sep 1', 'Oct 1'];
+  // 3 names of 20 characters: wider than twice the 44 px y axis when level.
+  const TEAMS = ['Synthetic team alpha', 'Synthetic team bravo', 'Synthetic team gamma'];
+  const drawn = (names: string[], type: 'line' | 'area' | 'bar', x_axis: CartesianRender['x_axis']) => {
+    const { container, unmount } = render(<CartesianChart payload={{ render: { x_axis, series: [{ name: 'Runs', type }] }, data: dataOf(names) }} />);
+    const chartWidth = Number(container.querySelector('svg.recharts-surface')?.getAttribute('width'));
+    const ticks = [...container.querySelectorAll('.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value')];
+    const xOf = (tick: Element) => Number(tick.getAttribute('x'));
+    const widthOf = (tick: Element) => (tick.textContent ?? '').length * TICK_CHAR_WIDTH;
+    const plotRight = Number(container.querySelector('.recharts-cartesian-grid-horizontal line')?.getAttribute('x2'));
+    const edges = { chartWidth, plotRight, first: ticks[0], last: ticks.at(-1)!, xOf, widthOf };
+    unmount();
+    return edges;
+  };
+
+  it.each([
+    ['line', MONTHS],
+    ['area', MONTHS],
+    ['line', TEAMS],
+  ] as const)('keeps each level label of a %s chart inside the chart: %j', (type, names) => {
+    const { chartWidth, first, last, xOf, widthOf } = drawn([...names], type, undefined);
+    // A level label is centred on its tick.
+    expect(xOf(first) - widthOf(first) / 2, `should not pass the left edge: ${first.textContent}`).toBeGreaterThanOrEqual(0);
+    expect(xOf(last) + widthOf(last) / 2, `should not pass the right edge: ${last.textContent}`).toBeLessThanOrEqual(chartWidth);
+  });
+
+  it.each([
+    [-45, Math.SQRT1_2],
+    [-90, 1],
+  ] as const)('keeps room right of the last label of a line chart turned %i, whose line stands right of its tick', (tick_angle, sine) => {
+    const { chartWidth, last, xOf } = drawn(MONTHS, 'line', { tick_angle });
+    expect(xOf(last) + TICK_TEXT_HEIGHT * sine, `should not pass the right edge: ${last.textContent}`).toBeLessThanOrEqual(chartWidth);
+  });
+
+  it('keeps the plot of a line chart as wide when its last category has no label', () => {
+    // 60 names of 7 characters: the level axis labels only some categories, and not the 60th.
+    const names = Array.from({ length: 60 }, (_, index) => `name-${String(index + 1).padStart(2, '0')}`);
+    const unlabelledLast = drawn(names, 'line', undefined);
+    expect(unlabelledLast.last.textContent).not.toBe(names.at(-1));
+    expect(unlabelledLast.plotRight).toBe(drawn(['A', ...names.slice(1, -1), 'B'], 'line', undefined).plotRight);
+  });
+
+  it('keeps the plot of a bar chart as wide whatever its last label, which stands in the middle of its band', () => {
+    const plotRightOf = (names: string[]) => drawn(names, 'bar', undefined).plotRight;
+    expect(plotRightOf(MONTHS)).toBe(plotRightOf(['A', 'B', 'C']));
+    expect(plotRightOf(TEAMS)).toBe(plotRightOf(['A', 'B', 'C']));
+  });
+});
