@@ -1984,6 +1984,68 @@ describe('variables from the host', () => {
       expect(framelessOf(container)[0].textContent).toBe(`${CANNOT}Try again`);
       expect(container.querySelector(CARD)).toBeNull();
     }, 15_000);
+
+    it('keeps its place with a loader in the flow from its first frame until its widget shows', async () => {
+      const { host } = countingHost(fileOf(undefined, [untitled(CELLS[3])]));
+      /** True when the element or an ancestor inside the cell takes no place in the flow or is not drawn. */
+      const outOfFlow = (element: Element, cell: Element) => {
+        for (let node: Element | null = element; node && node !== cell.parentElement; node = node.parentElement) {
+          const { position, visibility, display } = (node as HTMLElement).style;
+          if (position === 'absolute' || visibility === 'hidden' || display === 'none') return true;
+        }
+        return false;
+      };
+      /** What the frameless cell shows: a loader in the flow, the widget's slot, or nothing that takes a place. */
+      const shown = (cell: Element) => {
+        if ([...cell.querySelectorAll('[role="status"]')].some((status) => !outOfFlow(status, cell))) return 'loader';
+        const slot = cell.querySelector('[data-widget-extension]')?.parentElement;
+        return slot && !outOfFlow(slot, cell) ? 'widget' : 'nothing';
+      };
+      const seen: string[] = [];
+      const observer = new MutationObserver(() => {
+        const cell = document.querySelector('[data-cell-frame="none"]');
+        if (cell) seen.push(shown(cell));
+      });
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+      const { container } = render(<PeriodHost root={new DashboardRoot({ host, entries: entriesWithValues, origin: 'http://localhost' })} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+      await waitFor(() => expect(values(container)).toEqual(['value null']), { timeout: 5000 });
+      observer.disconnect();
+      expect(seen).not.toContain('nothing');
+      expect(seen.at(0)).toBe('loader');
+      expect(seen.at(-1)).toBe('widget');
+    }, 15_000);
+  });
+
+  describe('a cell that sends no request', () => {
+    /** The frame of every loader that appears in the page from now on: a cell's frame, or null for the dashboard-level loader. */
+    const watchLoaders = () => {
+      const frames: (Element | null)[] = [];
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (!(node instanceof HTMLElement)) continue;
+            for (const status of [node, ...node.querySelectorAll<HTMLElement>('[role="status"]')].filter((each) => each.getAttribute('role') === 'status')) frames.push(status.closest('[data-cell-frame]'));
+          }
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      return { frames, stop: () => observer.disconnect() };
+    };
+    const markdownId = demo.layout.cells.find((cell) => cell.widget.id.includes('.markdown_card.'))!.widget.id;
+    const heading = { size: 'large', frame: false, widget: { id: markdownId, render: { body: '## Section' } } };
+    const titled = (cell: (typeof CELLS)[number], title: string) => ({ ...cell, widget: { ...cell.widget, title } });
+
+    it('never draws a loader, framed or frameless, while a cell with a request draws its own', async () => {
+      const fixed = titled(cellOf('b005', { params: { value: 4 }, transform: "{'value': params.value}" }), 'Fixed');
+      const { host } = countingHost(fileOf(undefined, [heading, fixed, titled(CELLS[3], 'Fetched')]));
+      const loaders = watchLoaders();
+      const { container } = render(<PeriodHost root={new DashboardRoot({ host, entries: entriesWithValues, origin: 'http://localhost' })} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+      await waitFor(() => expect(values(container)).toEqual([expect.stringMatching(/^theme light/), 'value 4', 'value null']), { timeout: 5000 });
+      loaders.stop();
+      const named = (frame: Element | null) => frame?.getAttribute('aria-label') ?? frame?.getAttribute('data-cell-frame');
+      expect(loaders.frames.filter((frame) => named(frame) === 'none' || named(frame) === 'Fixed')).toEqual([]);
+      expect(loaders.frames.some((frame) => named(frame) === 'Fetched')).toBe(true);
+    }, 15_000);
   });
 
   it('sends no request for the data of a widget type outside data_widget, and renders it without data', async () => {
@@ -3767,9 +3829,9 @@ describe('actions from the host', () => {
     await waitFor(() => expect(cellNamed('c0a2').queryByRole('button', { name: 'Report' })).not.toBeNull(), { timeout: 5000 });
     await waitFor(() => expect(cellNamed('c0a1').queryByRole('button', { name: 'Rows' })).not.toBeNull(), { timeout: 5000 });
     const statesOf = (suffix: string) => asked.filter((target) => target.widgetId.endsWith(suffix)).map((target) => target.state);
-    // Each cell is asked from its first render, loading, to the state it ends in: a static cell shown, a failed request
-    // cannot-be-shown, a request with no answer still loading.
-    expect([statesOf('c0a1')[0], statesOf('c0a1').at(-1)]).toEqual(['loading', 'shown']);
+    // Each cell is asked from its first render to the state it ends in: a static cell, which sends no request, shown
+    // from the start; a failed request from loading to cannot-be-shown; a request with no answer still loading.
+    expect([statesOf('c0a1')[0], statesOf('c0a1').at(-1)]).toEqual(['shown', 'shown']);
     expect(statesOf('c0a2').filter((state, at, all) => state !== all[at - 1])).toEqual(['loading', 'cannot-be-shown']);
     expect(new Set(statesOf('c0a4'))).toEqual(new Set(['loading']));
     expect(cellNamed('c0a4').queryAllByRole('button')).toEqual([]);

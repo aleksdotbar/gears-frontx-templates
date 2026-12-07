@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { intlLocaleOf, kitScopeOf, type DashboardCell, type DashboardLayout, type FailureReport, type WidgetInstance } from '../contract';
 import { DashboardArea, DEFAULT_DASHBOARD_TEXTS, type DashboardTexts } from '../DashboardArea';
 import { CellFrame, DEFAULT_FRAME_TEXTS, isIcon, isNoIcon, StateBody, useRetryFocus, type CellAction, type CellState, type FrameTexts } from '../frame/CellFrame';
-import { readValue, SharedRequests, UNREADABLE, variablesOfBinding, type VariableValues } from './binding';
+import { readValue, sendsRequest, SharedRequests, UNREADABLE, variablesOfBinding, type VariableValues } from './binding';
 import type { CellRun, DashboardRoot, LoadOutcome, MarkPick } from './DashboardRoot';
 import type { Role } from './ids';
 import { escapeControls, firstLineOf, slotOf } from './register';
@@ -472,7 +472,9 @@ function useWidget(
   report: Report,
   forgetReport: ForgetReport,
 ) {
-  const [state, setState] = useState<CellState | 'placing'>('loading');
+  const binding = useMemo(() => root.bindingOf(widget, failure), [root, widget, failure]);
+  // The first state the root reports, so a cell that sends no request never draws the loader, not even for one frame.
+  const [state, setState] = useState<CellState | 'placing'>(() => (sendsRequest(binding) ? 'loading' : 'shown'));
   // True while the cannot-be-shown state came from a failed data request: the frame then offers a retry.
   const [retryable, setRetryable] = useState(false);
   // The failure of the cannot-be-shown state on screen; each failure of the root is a new object.
@@ -525,7 +527,6 @@ function useWidget(
     if (state === 'cannot-be-shown' && shownFailure) report(shownFailure);
   }, [state, shownFailure, report]);
   // Only a change of a variable this widget's request names re-runs it: the values of those variables are its key.
-  const binding = useMemo(() => root.bindingOf(widget, failure), [root, widget, failure]);
   const dependsOn = binding ? variablesOfBinding(binding, shared) : [];
   const dependencyKey = keyOfValues(values, dependsOn);
   // The key the cell last ran with: StrictMode runs this effect twice on mount, and the second run, with the same key,
@@ -553,7 +554,7 @@ function useWidget(
       observer.disconnect();
     };
   }, [state, placement]);
-  return { state, slot, retryable };
+  return { state, slot, retryable, loader: sendsRequest(binding) };
 }
 
 function Cell({
@@ -590,7 +591,7 @@ function Cell({
   forgetReport: ForgetReport;
   cellActions: DashboardProps['cellActions'];
 }) {
-  const { state, slot, retryable } = useWidget(root, dashboardId, cell.widget, 'cell', failed.get(slotOf(index, 'cell')), shared, values, runs, slotOf(index, 'cell'), report, forgetReport);
+  const { state, slot, retryable, loader } = useWidget(root, dashboardId, cell.widget, 'cell', failed.get(slotOf(index, 'cell')), shared, values, runs, slotOf(index, 'cell'), report, forgetReport);
   const [open, setOpen] = useState(false);
   // What the open larger view shows, for the host's actions on it.
   const [largerState, setLargerState] = useState<CellState>('loading');
@@ -649,7 +650,7 @@ function Cell({
           : undefined
       }
     >
-      <WidgetSlot state={state} slot={slot} texts={texts} />
+      <WidgetSlot state={state} slot={slot} texts={texts} loader={loader} frameless={!frame} />
     </CellFrame>
   );
 }
@@ -687,7 +688,7 @@ function LargerView({
   /** Told what the larger view shows, for the host's actions on it. */
   onState: (state: CellState) => void;
 }) {
-  const { state, slot, retryable } = useWidget(root, dashboardId, widget, 'larger_view', failure, shared, values, runs, slotId, report, forgetReport);
+  const { state, slot, retryable, loader } = useWidget(root, dashboardId, widget, 'larger_view', failure, shared, values, runs, slotId, report, forgetReport);
   const shown = state === 'placing' ? 'shown' : state;
   const asked = targetStateOf(state);
   // A layout effect, so the relay lands before paint: the header's actions must not describe a body that is no longer displayed.
@@ -697,7 +698,7 @@ function LargerView({
   return (
     <div ref={focus.wrapper} tabIndex={-1} style={SLOT}>
       <StateBody state={shown} texts={texts} onRetry={focus.retry} title={title} retryRef={focus.button}>
-        <WidgetSlot state={state} slot={slot} texts={texts} />
+        <WidgetSlot state={state} slot={slot} texts={texts} loader={loader} />
       </StateBody>
     </div>
   );
@@ -786,19 +787,18 @@ function useHostActions(cellActions: DashboardProps['cellActions'], target: Cell
 
 /**
  * The element the widget's container goes into. While the root places it (`placing`), the slot already has its
- * full size so the widget draws at the cell's size, but stays hidden under the cell's loader until render_widget
- * has gone out.
+ * full size so the widget draws at the cell's size, but stays hidden until render_widget has gone out: under the
+ * cell's loader when the cell waits for a request (`loader`), and under nothing when it sends none. A frameless cell
+ * has no height before its widget draws, so its loader stays in the flow above the slot and keeps the cell's place.
  */
-function WidgetSlot({ state, slot, texts }: { state: CellState | 'placing'; slot: RefObject<HTMLDivElement | null>; texts: FrameTexts }) {
+function WidgetSlot({ state, slot, texts, loader, frameless = false }: { state: CellState | 'placing'; slot: RefObject<HTMLDivElement | null>; texts: FrameTexts; loader: boolean; frameless?: boolean }) {
   const placing = state === 'placing';
+  const loading = placing && loader ? <StateBody state="loading" texts={texts} /> : null;
   return (
     <div style={PLACING_FRAME}>
+      {frameless ? loading : null}
       <div ref={slot} style={placing ? { ...SLOT, visibility: 'hidden' } : SLOT} />
-      {placing ? (
-        <div style={PLACING_LOADER}>
-          <StateBody state="loading" texts={texts} />
-        </div>
-      ) : null}
+      {loading && !frameless ? <div style={PLACING_LOADER}>{loading}</div> : null}
     </div>
   );
 }

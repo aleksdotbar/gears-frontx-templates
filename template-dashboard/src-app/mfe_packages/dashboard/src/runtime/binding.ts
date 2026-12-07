@@ -22,6 +22,9 @@ export type BindingForm = 'own' | 'shared' | 'static';
 
 export const formOf = (binding: Binding): BindingForm => ('request' in binding ? 'own' : 'source' in binding ? 'shared' : 'static');
 
+/** True when a cell with this binding waits for a request (the own and shared forms); a static binding, or none, sends nothing. */
+export const sendsRequest = (binding: Binding | undefined): boolean => binding !== undefined && formOf(binding) !== 'static';
+
 /**
  * The variable names a binding depends on: those its own request names, or those its shared request names. Anything
  * that is not a plain-object request with plain-object `variables` of string values gives none: the cell's own run
