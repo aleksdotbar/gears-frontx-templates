@@ -1859,6 +1859,7 @@ describe('the grid data type', () => {
     ['500 rows', { rows: rows(500) }],
     ['500 rows of a result of 650', { rows: rows(500), total_rows: 650 }],
     ['a null total_rows', { rows: rows(2), total_rows: null }],
+    ['a value shown as text', { rows: [[{ text: '15 Sep 2026', value: '2026-09-15' }], [{ text: 'one', value: 1 }]] }],
   ])('takes %s', (_name, data) => {
     expect(problemOf(data)).toBeNull();
   });
@@ -1869,6 +1870,7 @@ describe('the grid data type', () => {
     ['a string total_rows', { rows: rows(2), total_rows: '650' }, /\/total_rows is not of type/],
     ['a negative total_rows', { rows: rows(2), total_rows: -1 }, /\/total_rows Value in `#\/total_rows` is `-1`, but should be `0` at minimum/],
     ['an extra top field', { rows: rows(2), total: 650 }, /Invalid unevaluated property `#\/total`/],
+    ['a value shown as text with a null value', { rows: [[{ text: 'none', value: null }]] }, /\/rows\/0\/0/],
   ])('fails %s', (_name, data, reason) => {
     expect(problemOf(data)).toMatch(reason);
   });

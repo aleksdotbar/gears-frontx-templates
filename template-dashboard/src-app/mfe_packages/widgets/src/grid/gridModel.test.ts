@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { GridRender, GridValue } from '../types';
-import { checkGrid, pinnedCount, sortRows } from './gridModel';
+import { checkGrid, pinnedCount, searchRows, shownTextOf, sortRows } from './gridModel';
 
 const columns = (...keys: string[]) => keys.map((key) => ({ key }));
 const rows = (width: number, count = 1): GridValue[][] => Array.from({ length: count }, () => Array.from({ length: width }, () => null));
@@ -50,6 +50,19 @@ describe('grid sort', () => {
 
   it('reverses within each group and keeps nulls last when descending', () => {
     expect(sort('desc').map((item) => item.index)).toEqual([1, 6, 4, 0, 5, 3, 2]);
+  });
+
+  it('sorts a value shown as text by its value, and shows and searches its text', () => {
+    const shown: GridValue[] = [
+      { text: '2 Oct 2026', value: '2026-10-02' },
+      { text: '15 Sep 2026', value: '2026-09-15' },
+      { text: 'one', value: 1 },
+    ];
+    const items = shown.map((value, index) => ({ value, index }));
+    expect(sortRows(items, (item) => item.value, 'asc', 'en').map((item) => item.index)).toEqual([2, 1, 0]);
+    expect(shown.map((value) => shownTextOf(value, { key: 'day' }, undefined, 'en'))).toEqual(['2 Oct 2026', '15 Sep 2026', 'one']);
+    expect(searchRows(items, (item) => [item.value], 'sep', [{ key: 'day' }], undefined, 'en').map((item) => item.index)).toEqual([1]);
+    expect(searchRows(items, (item) => [item.value], '2026-09', [{ key: 'day' }], undefined, 'en')).toEqual([]);
   });
 });
 
