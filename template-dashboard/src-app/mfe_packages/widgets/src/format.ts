@@ -2,7 +2,7 @@ import { intlLocaleOf, type ValueFormat } from '@gears-frontx/frontx-dashboard-r
 
 const UNIT: Record<string, Intl.NumberFormatOptions['unit']> = { ms: 'millisecond', s: 'second', min: 'minute', h: 'hour', d: 'day' };
 
-const UNIT_MS = { ms: 1, s: 1_000, min: 60_000, h: 3_600_000, d: 86_400_000 } as const;
+export const UNIT_MS = { ms: 1, s: 1_000, min: 60_000, h: 3_600_000, d: 86_400_000 } as const;
 
 export type DurationUnit = keyof typeof UNIT_MS;
 

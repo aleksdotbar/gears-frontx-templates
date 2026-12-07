@@ -36,6 +36,9 @@ export interface CartesianSeriesDefault {
   stack_group?: string;
 }
 
+/** `duration` ticks a duration axis at whole clock steps and ends it at its outer ticks; `auto` keeps the chart's own ticks. */
+export type TickSteps = 'auto' | 'duration';
+
 export interface CartesianRender {
   series?: CartesianSeriesOption[];
   series_default?: CartesianSeriesDefault;
@@ -54,8 +57,10 @@ export interface CartesianRender {
     tick_labels?: 'auto' | 'every' | 'all';
     /** `auto` keeps the angle that shows the most of each category label: 0, then -45, then -90, each judged by the characters of the labels it keeps over the bands it names; on a tie the lower axis stays. */
     tick_angle?: 0 | -45 | -90 | 'auto';
+    /** A value axis only: the steps of its ticks, by the rule of `y_axis.tick_steps` on the x numbers and `x_axis.value_format`. */
+    tick_steps?: TickSteps;
   };
-  y_axis?: { type?: 'value' | 'log'; label?: string };
+  y_axis?: { type?: 'value' | 'log'; label?: string; tick_steps?: TickSteps };
   y_axis_secondary?: { type?: 'value' | 'log'; label?: string; unit?: string };
   legend_position?: LegendPosition;
   /** Values written at the bars' ends (below a bar that grows down): `auto` when every bar is wide enough. */

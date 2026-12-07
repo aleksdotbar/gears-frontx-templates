@@ -14,6 +14,7 @@ import { PlotTooltipContent } from './tooltip';
 import { charsIn, cutLabel, FILL, MIN_LABEL_CHARS, pickIndexOf, TICK, TICK_CHAR_WIDTH, TICK_TEXT_HEIGHT, tickTextWidth } from './chrome';
 import type { ValuesTable } from './DataView';
 import { isCompact, isLaidOut, useElementSize } from './size';
+import { durationTicks, durationZeroTick } from './ticks';
 
 // A bar gets its value written above it from this width up, in `auto` mode.
 const MIN_LABELLED_BAR = 28;
@@ -621,6 +622,9 @@ export function CartesianChart({
   const xCompoundUnit = compoundDurationUnitOf(xFormat);
   const xMsUnit = xCompoundUnit === 'ms';
   const xWholeTicks = axis === 'value' && wholeTicksOf(xFormat, xCompoundUnit);
+  // `tick_steps: duration` ticks a duration axis at whole clock steps (`durationTicks`), and its zero tick reads a bare 0.
+  const xDurationSteps = axis === 'value' && render.x_axis?.tick_steps === 'duration';
+  const yDurationSteps = render.y_axis?.tick_steps === 'duration';
   // A reference line on the value x axis extends it to hold the line, so its value counts for the ticks like a point's x.
   const xLineValues = (render.reference_lines ?? []).flatMap((line) => ((line.axis ?? 'y') === 'x' && typeof line.value === 'number' ? [line.value] : []));
   const xText = (value: string | number | null) => (axis === 'time' && typeof value === 'number' ? fullDates(value) : textOf(value, xFormat, locale));
@@ -628,7 +632,8 @@ export function CartesianChart({
     if (typeof value !== 'number' || axis === 'category') return textOf(value, undefined, locale);
     // The x ticks of a value axis are plain numbers without a value format, and compact with one, as the y ticks are;
     // a whole-tick format writes them in standard notation, as the primary y axis writes its whole ticks.
-    return axis === 'time' ? tickDates(value) : formatValue(value, xFormat, locale, xFormat && !xWholeTicks ? 'compact' : undefined);
+    if (axis === 'time') return tickDates(value);
+    return (xDurationSteps ? durationZeroTick(value, xFormat, locale) : null) ?? formatValue(value, xFormat, locale, xFormat && !xWholeTicks ? 'compact' : undefined);
   };
   const xLabel = render.x_axis?.label ?? texts.columns.x;
   const sizeLabel = render.size_label ?? texts.columns.size;
@@ -665,7 +670,7 @@ export function CartesianChart({
   const primaryWhole = () => wholeTicks && !percentAxis('primary') && render.y_axis?.type !== 'log';
   const valueTickText = (side: 'primary' | 'secondary') => (value: number) =>
     side === 'primary'
-      ? formatValue(value, value_format, locale, primaryWhole() ? undefined : 'compact')
+      ? ((yDurationSteps ? durationZeroTick(value, value_format, locale) : null) ?? formatValue(value, value_format, locale, primaryWhole() ? undefined : 'compact'))
       : `${formatValue(value, undefined, locale, 'compact')}${unit}`;
   const valueAxisWidth = (side: 'primary' | 'secondary') => {
     const options = side === 'primary' ? render.y_axis : render.y_axis_secondary;
@@ -704,13 +709,13 @@ export function CartesianChart({
     // The whole ticks the primary axis draws for max_decimals 0 or a compound duration, or the YAxis defaults of 5
     // and allowDecimals, so the width estimate is the width of the ticks the axis draws. The count comes from the
     // same values the axis counts them from (`primaryAxisValues`), not from the delivered values alone: the 0 a bar
-    // or an area starts at widens the span the ticks cover, and the axis counts them over it. The whole-second ticks
-    // of a compound duration in ms are computed once for the estimate and the axis (`primarySecondTicks`).
+    // or an area starts at widens the span the ticks cover, and the axis counts them over it. The explicit ticks of
+    // the primary axis are computed once for the estimate and the axis (`primaryTicks`).
     const whole = wholeTicks && side === 'primary' && !log;
     const tickCount = whole ? wholeTickCountOf(primaryAxisValues, render.reference_lines, compoundUnit === 'ms') : 5;
-    const secondTicks = side === 'primary' ? primarySecondTicks : null;
+    const explicitTicks = side === 'primary' ? primaryTicks : null;
     // INVARIANT: 5 and true are the YAxis defaults of tickCount and allowDecimals, so these are the ticks Recharts draws.
-    const ticks = log ? [low, high] : (secondTicks ?? getNiceTickValues([low, high], tickCount, !whole));
+    const ticks = log ? [low, high] : (explicitTicks ?? getNiceTickValues([low, high], tickCount, !whole));
     // The widest tick by glyph, not the longest by characters: a percent sign is wider than a digit, a fraction's dot
     // narrower, so the same count of characters does not mean the same width of text.
     const widest = ticks.reduce((most, value) => Math.max(most, tickTextWidth(valueTickText(side)(value))), 0);
@@ -750,6 +755,11 @@ export function CartesianChart({
   // axis draws. A tick can stand past the data, so an axis that takes the ticks takes their extent as its domain
   // (the composed primary axis through the ticks themselves, the scatter's y axis where they are passed).
   const primarySecondTicks = compoundUnit === 'ms' && primaryWhole() ? wholeSecondTicksOf(primaryAxisValues, render.reference_lines) : null;
+  // The whole clock steps of `tick_steps: duration` over the same values, which take the place of any other explicit
+  // ticks; a percent or a logarithmic axis keeps its own.
+  const primaryRange = rangeOf(primaryAxisValues, render.reference_lines);
+  const primaryStepTicks = yDurationSteps && primaryRange && !percentAxis('primary') && render.y_axis?.type !== 'log' ? durationTicks(primaryRange.low, primaryRange.high, value_format) : null;
+  const primaryTicks = primaryStepTicks ?? primarySecondTicks;
   const primaryWidth = valueAxisWidth('primary');
   const secondaryWidth = valueAxisWidth('secondary');
   const xTitle = render.x_axis?.label ? AXIS_TITLE : 0;
@@ -759,10 +769,12 @@ export function CartesianChart({
   // axis and in the texts the room under the plot is measured by. A tick can stand past the data, so the axis takes
   // the ticks' extent as its domain where they are passed, and no tick is drawn past the plot's edge.
   const xSecondTicks = xWholeTicks && xMsUnit ? wholeSecondTicksOf(xValues) : null;
+  const xRange = rangeOf(xValues);
+  const xTicks = (xDurationSteps && xRange ? durationTicks(xRange.low, xRange.high, xFormat) : null) ?? xSecondTicks;
   const secondary = data.series.some((_, index) => onSecondary(index));
-  // The domain of a value x axis: the extent of the whole-second ticks it takes explicitly, so a tick past the data
-  // is still inside the plot, and the data's own bounds without them.
-  const xDomain = xSecondTicks ? [xSecondTicks[0], xSecondTicks[xSecondTicks.length - 1]] : ['dataMin', 'dataMax'];
+  // The domain of a value x axis: the extent of the ticks it takes explicitly, so a tick past the data is still inside
+  // the plot, and the data's own bounds without them.
+  const xDomain = xTicks ? [xTicks[0], xTicks[xTicks.length - 1]] : ['dataMin', 'dataMax'];
   // The plot's width with no left margin: the chart less its value axes, or less the right margin without a secondary axis.
   const levelPlotWidth = width - primaryWidth - (secondary ? secondaryWidth : 8);
   // INVARIANT: With bars, Recharts gives each category a band and puts its tick in the middle of the band. Without bars, the first tick is on the plot's left edge.
@@ -836,7 +848,7 @@ export function CartesianChart({
     const xTickTexts =
       axis === 'value' && xValues.length > 0
         ? (
-            xSecondTicks ??
+            xTicks ??
             getNiceTickValues(
               [xValues.reduce((min, x) => Math.min(min, x), Infinity), xValues.reduce((max, x) => Math.max(max, x), -Infinity)],
               xWholeTicks ? wholeTickCountOf(xValues, undefined, xMsUnit) : 5,
@@ -863,7 +875,7 @@ export function CartesianChart({
     // the composed chart's `xDomain` above, which takes the data's own bounds on a value axis, so no shadowing and
     // no change of either domain.
     const scatterXDomainOf = () => {
-      if (xSecondTicks) return [xSecondTicks[0], xSecondTicks[xSecondTicks.length - 1]];
+      if (xTicks) return [xTicks[0], xTicks[xTicks.length - 1]];
       if (axis === 'value') return ['auto', 'auto'];
       return ['dataMin', 'dataMax'];
     };
@@ -885,7 +897,7 @@ export function CartesianChart({
               <ScatterChart margin={{ top: 8, right: 8, bottom: 0, left: firstOverhang }}>
                 {pick ? <KeyboardPick markOf={carriedMark} /> : null}
                 <CartesianGrid />
-                <XAxis type="number" dataKey="x" name={xLabel} domain={scatterXDomain} padding={bubblePadding.x} tickLine={false} axisLine={false} allowDecimals={!xWholeTicks} {...(xWholeTicks ? { tickCount: wholeTickCountOf(xValues, undefined, xMsUnit), ...(xSecondTicks ? { ticks: xSecondTicks } : {}) } : {})} tickFormatter={(value: number) => tickText(value)} height={xAxisHeight(longestXText)} label={titleOf(render.x_axis?.label, 'x')} {...xTick} />
+                <XAxis type="number" dataKey="x" name={xLabel} domain={scatterXDomain} padding={bubblePadding.x} tickLine={false} axisLine={false} allowDecimals={!xWholeTicks} {...(xWholeTicks ? { tickCount: wholeTickCountOf(xValues, undefined, xMsUnit) } : {})} {...(xTicks ? { ticks: xTicks } : {})} tickFormatter={(value: number) => tickText(value)} height={xAxisHeight(longestXText)} label={titleOf(render.x_axis?.label, 'x')} {...xTick} />
                 {/* A log axis keeps the ticks of its own scale, which can be fractional: exempt from the whole-tick promise, so no explicit ticks are built for it. */}
                 <YAxis
                   yAxisId="primary"
@@ -899,15 +911,11 @@ export function CartesianChart({
                   label={titleOf(render.y_axis?.label, 'primary')}
                   scale={render.y_axis?.type === 'log' ? 'log' : 'auto'}
                   // The whole-second ticks the axis takes explicitly are its domain, so a tick past the data is still inside the plot.
-                  domain={primarySecondTicks ? [primarySecondTicks[0], primarySecondTicks[primarySecondTicks.length - 1]] : ['auto', 'auto']}
+                  domain={primaryTicks ? [primaryTicks[0], primaryTicks[primaryTicks.length - 1]] : ['auto', 'auto']}
                   padding={bubblePadding.y}
                   allowDecimals={!wholeTicks}
-                  {...(wholeTicks && render.y_axis?.type !== 'log'
-                    ? {
-                        tickCount: wholeTickCountOf(scatterPrimaryValues(), render.reference_lines, compoundUnit === 'ms'),
-                        ...(primarySecondTicks ? { ticks: primarySecondTicks } : {}),
-                      }
-                    : {})}
+                  {...(wholeTicks && render.y_axis?.type !== 'log' ? { tickCount: wholeTickCountOf(scatterPrimaryValues(), render.reference_lines, compoundUnit === 'ms') } : {})}
+                  {...(primaryTicks ? { ticks: primaryTicks } : {})}
                   tickFormatter={valueTickText('primary')}
                 />
                 {scatterSecondary ? (
@@ -1190,14 +1198,9 @@ export function CartesianChart({
     const common = {
       allowDecimals: !whole,
       // A log axis keeps the ticks of its own scale, which can be fractional: exempt from the whole-tick promise, so no explicit ticks are built for it.
-      // A compound duration in ms whose span reaches a second takes its whole-second ticks explicitly, the array the
-      // width estimate measures too (`primarySecondTicks`).
-      ...(whole && !log
-        ? {
-            tickCount: wholeTickCountOf(primaryAxisValues, render.reference_lines, compoundUnit === 'ms'),
-            ...(primarySecondTicks ? { ticks: primarySecondTicks } : {}),
-          }
-        : {}),
+      ...(whole && !log ? { tickCount: wholeTickCountOf(primaryAxisValues, render.reference_lines, compoundUnit === 'ms') } : {}),
+      // The primary axis takes its explicit ticks, the array the width estimate measures too (`primaryTicks`).
+      ...(side === 'primary' && primaryTicks ? { ticks: primaryTicks } : {}),
       tick: TICK,
       tickLine: false,
       axisLine: false,
@@ -1299,7 +1302,7 @@ export function CartesianChart({
                   dataKey="x"
                   type={axis === 'category' ? 'category' : 'number'}
                   domain={axis === 'category' ? undefined : xDomain}
-                  {...(axis === 'value' ? { allowDecimals: !xWholeTicks, ...(xWholeTicks ? { tickCount: wholeTickCountOf(xValues, undefined, xMsUnit), ...(xSecondTicks ? { ticks: xSecondTicks } : {}) } : {}) } : {})}
+                  {...(axis === 'value' ? { allowDecimals: !xWholeTicks, ...(xWholeTicks ? { tickCount: wholeTickCountOf(xValues, undefined, xMsUnit) } : {}), ...(xTicks ? { ticks: xTicks } : {}) } : {})}
                   tickFormatter={(value: string | number) => (categories ? cutLabel(tickText(value), labelChars) : tickText(value))}
                   label={titleOf(render.x_axis?.label, 'x')}
                   tickLine={false}
