@@ -17,6 +17,8 @@ export interface CartesianSeriesOption {
   line_style?: 'solid' | 'dashed';
   /** A line or area only: a mark with its value on the lowest and/or highest delivered point; on ties, the first point in axis order. */
   mark_extremes?: 'min' | 'max' | 'both';
+  /** A line, or an area outside a stack group, only: whether this series writes its point labels, in place of the chart's `point_labels`. */
+  point_labels?: 'always' | 'never';
 }
 
 /** A line across the plot at a value: on a value axis a number, on a category x axis a category. */
@@ -67,6 +69,8 @@ export interface CartesianRender {
   value_labels?: 'auto' | 'always' | 'never';
   /** What a value label of a stacked bar shows: `segments` (the default) each segment's value, `total` one sum per stack at its end. */
   stack_labels?: 'segments' | 'total';
+  /** Values written by the points of the line and area series, thinned at a regular step; a stacked area writes its stack's total. */
+  point_labels?: 'always' | 'never';
   /** The largest thickness of a bar in pixels: its width on a vertical chart, its height on a horizontal one. */
   max_bar_width?: number;
   /** Marks open the data view with the picked row expanded, and a button opens the whole data view; `host` sends the picked mark to the host instead (`PickedMark`). */
