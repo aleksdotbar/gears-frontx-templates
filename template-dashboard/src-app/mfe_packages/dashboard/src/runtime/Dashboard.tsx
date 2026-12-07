@@ -508,9 +508,16 @@ function useWidget(
   const run = useRef<CellRun>(undefined);
   const latest = useRef(values);
   latest.current = values;
+  // The widget the run has taken. Under the root option keepDrawing the run follows the widget id, so a widget a
+  // refresh changed goes to the running cell (below); otherwise the run follows the widget, which mounts again.
+  const taken = useRef(widget);
+  const runKey = root.keepDrawing ? widget.id : widget;
+  // Raised when the running cell cannot take a changed widget: the cell then runs again from its mount.
+  const [restarts, setRestarts] = useState(0);
   useEffect(() => {
     // A new run takes the current values: a variable change in the same commit has nothing left to re-run.
     ranWith.current = dependencyKey;
+    taken.current = widget;
     const cell = root.runCell({
       dashboardId,
       widget,
@@ -533,7 +540,16 @@ function useWidget(
       if (runs.get(widget.id) === cell) runs.delete(widget.id);
       cell.leave();
     };
-  }, [root, dashboardId, widget, role, failure, shared, runs, forgetReport]);
+    // `runKey` stands for `widget`.
+  }, [root, dashboardId, runKey, restarts, role, failure, shared, runs, forgetReport]);
+  // Before the variable re-run below, so a refresh that changes the widget and a variable in one commit runs it once.
+  useEffect(() => {
+    if (taken.current === widget) return;
+    taken.current = widget;
+    ranWith.current = dependencyKey;
+    if (!run.current?.replace(widget, latest.current)) setRestarts((count) => count + 1);
+    // `widget` alone: a change of the values reaches the run through the variable re-run below.
+  }, [widget]);
   // The slot's kept failure goes with the slot: once it has left, nothing on screen carries it. A layout effect, so
   // the forget runs in the mutation phase of the commit the leave happens in: the parent's flush of that commit,
   // which the first arrival of `onFailure` can bring, must not send the report of a slot that is already gone. The

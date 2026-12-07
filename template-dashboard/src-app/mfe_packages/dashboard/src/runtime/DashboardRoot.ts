@@ -104,7 +104,9 @@ export type CellUpdate =
   | { container: HTMLElement; placed: () => void };
 
 /**
- * A running cell: `leave` unmounts its extension; `rerun` runs its binding again with new variable values; `ended` is
+ * A running cell: `leave` unmounts its extension; `rerun` runs its binding again with new variable values; `replace`
+ * takes a changed instance of the same widget id, keeps the extension mounted and runs again like `rerun`, and is false
+ * when the cell must run again from its mount instead (the run ended, or the new render fails its check); `ended` is
  * true once the cell failed before its extension was ready or its `render_widget` fell back, so it sends no request.
  * `requestFailed` is true while the cell's last run ended in a failed data request; `source` is the shared request
  * its binding reads, if any; `waitsOn` is true when the newest run awaited this held answer of it, whether or not it
@@ -113,6 +115,7 @@ export type CellUpdate =
 export interface CellRun {
   leave: () => void;
   rerun: (values: VariableValues) => void;
+  replace: (widget: WidgetInstance, values: VariableValues) => boolean;
   ended: () => boolean;
   requestFailed: () => boolean;
   waitsOn: (answer: Promise<unknown>) => boolean;
@@ -150,9 +153,10 @@ export interface DashboardRootOptions {
    */
   entries?: WidgetEntries;
   /**
-   * A drawn cell that runs again for a new variable value keeps its drawing, dimmed and busy, in place of the loader
-   * until the new drawing. Off by default: the cell shows its loader. A cell whose widget a refresh changed mounts again
-   * and shows its loader either way.
+   * A drawn cell that runs again keeps its drawing, dimmed and busy, in place of the loader until the new drawing: for a
+   * new variable value, and for a widget a refresh changed under the same widget id, whose extension stays mounted and
+   * gets the new render. Off by default: the cell shows its loader, and a changed widget mounts again. A widget whose id
+   * changed (a new widget, or another widget type) mounts again and shows its loader either way.
    */
   keepDrawing?: boolean;
 }
@@ -247,7 +251,8 @@ export class DashboardRoot {
   private readonly slots = new Map<string, Omit<MarkPick, 'mark' | 'answer'>>();
   /** The host answer each generated extension of a chart whose drill_down is host last drew, so a pick hands it over. */
   private readonly answers = new Map<string, unknown>();
-  private readonly keepDrawing: boolean;
+  /** The root option: a view hands a changed widget of the same id to its running cell instead of mounting it again. */
+  readonly keepDrawing: boolean;
 
   constructor({ host, entries = {}, origin = globalThis.location?.origin ?? '', bundleOrigins = [origin], keepDrawing = false }: DashboardRootOptions) {
     // Every request of the root goes through this host, so `dispose` ends them all.
@@ -327,10 +332,12 @@ export class DashboardRoot {
   /**
    * Reads the served file again; each shown `Dashboard` then loads its dashboard from the new definitions and redraws
    * it, and one whose definition is unchanged keeps its cells as they are. In a changed one, a cell whose widget, failure
-   * and the dashboard's requests are unchanged keeps its run and its drawn widget. A generated extension already
-   * registered mounts the code it loaded, which is not loaded again; a cell with a new generated extension (a new widget,
-   * or a widget whose type changed) loads its own copy of the code, even when another cell already loaded that type. A
-   * dashboard missing from the new file shows its cannot-be-shown state, as on a first load.
+   * and the dashboard's requests are unchanged keeps its run and its drawn widget. Under the option `keepDrawing`, a cell
+   * whose widget changed under the same widget id keeps its run and its mounted extension too, and runs again with the
+   * new widget. A generated extension already registered mounts the code it loaded, which is not loaded again; a cell
+   * with a new generated extension (a new widget, or a widget whose type changed) loads its own copy of the code, even
+   * when another cell already loaded that type. A dashboard missing from the new file shows its cannot-be-shown state,
+   * as on a first load.
    *
    * On any failure (the file request, the base file the type store rejects, a base type defined otherwise than the
    * type store holds it, or a type of a widget part defined otherwise than the store holds it from that same part,
@@ -702,8 +709,9 @@ export class DashboardRoot {
    * Runs one cell or larger view: traits, extension, mount, binding, stamp,
    * `render_widget`. Every failure stays in this cell. Returns its `leave`, which unmounts the extension when the
    * cell leaves, and its `rerun`, which runs the binding again with new variable values and sends a new
-   * `render_widget` with the data, the extension staying mounted. Each binding run holds a token: only the newest
-   * run of a cell that is still there delivers, so an answer for an older value is dropped.
+   * `render_widget` with the data, the extension staying mounted; `replace` does the same with a changed instance of
+   * the widget. Each binding run holds a token: only the newest run of a cell that is still there delivers, so an
+   * answer for an older value or an older widget is dropped.
    */
   runCell({
     dashboardId,
@@ -738,6 +746,10 @@ export class DashboardRoot {
     let drawn = false;
     let current = values;
     let extensionId: string | undefined;
+    /** Set once the traits pass; the type, and so the render type, stays for every instance `replace` gives. */
+    let renderType: string | undefined;
+    /** The checked render of the widget the run draws: set before the mount, and again by `replace`. */
+    let render: Record<string, unknown> | undefined;
     const registry = this.registry;
     const typeId = typeOfWidget(widget.id);
     // A cell that runs on a disposed root fails with that reason; one that was running when the root was disposed
@@ -745,8 +757,9 @@ export class DashboardRoot {
     const disposedAtStart = this.disposed;
     // After every await of the run: a cell that left, or a root disposed since, goes no further.
     const gone = () => !live || this.disposed;
-    const binding = this.bindingOf(widget, failure);
-    const source = binding && formOf(binding) === 'shared' ? (binding as { source: string }).source : undefined;
+    const sourceOf = (read: Binding | undefined) => (read && formOf(read) === 'shared' ? (read as { source: string }).source : undefined);
+    let binding = this.bindingOf(widget, failure);
+    let source = sourceOf(binding);
     // Without a kind (a cell on a disposed root) the state carries no failure for the host: the dispose is its own.
     const fail = (problem: string, kind?: CellFailureKind) => {
       if (!deliver) ended = true;
@@ -770,7 +783,6 @@ export class DashboardRoot {
       if (failure) return fail(`the widget fails its own registration: ${failure}`, 'definition');
       let entry: string;
       let dataType: string | undefined;
-      let renderType: string;
       try {
         const traits = effectiveTraits(this.types, typeId);
         entry = String(traits.entry);
@@ -781,19 +793,10 @@ export class DashboardRoot {
       } catch (error) {
         return fail(`traits: ${firstLinesOf(error, 2, CANNOT_SHOW)}`, 'definition');
       }
-      // The render is stamped and registered as its own instance, so it is validated against its exact render type,
-      // as the data is against its data type; a failure fails this cell before anything mounts.
-      // Reading and copying the render runs inside the try: a render from an in-code host may throw from a getter.
-      let render: Record<string, unknown> | undefined;
-      try {
-        const named = RENDER_RESERVED_FIELDS.find((field) => Object.hasOwn(widget.render, field));
-        if (named) return fail(`the render carries the GTS field ${named}`, 'definition');
-        render = { ...widget.render, id: renderStampIdOf(renderType, widget.id, role) };
-        this.types.register(render);
-      } catch (error) {
-        const problem = firstLinesOf(error, 2, CANNOT_SHOW);
-        return fail(render ? `the render fails ${renderType}: ${problem}` : `the render cannot be read: ${problem}`, 'definition');
-      }
+      // A failure fails this cell before anything mounts.
+      const stamped = this.stampRender(widget, role, renderType);
+      if ('problem' in stamped) return fail(stamped.problem, 'definition');
+      render = stamped.render;
       const id = extensionIdOf(widget.id, role, entry);
       // Extension ids do not depend on the dashboard: a widget named by two dashboards waits for every running release.
       // A release that started during that wait and lists this id is waited for too, and so is each one after it; a
@@ -856,7 +859,7 @@ export class DashboardRoot {
         if ('state' in change && change.state === 'shown') drawn = true;
         update(change);
       };
-      deliver = (data, run) => this.deliverCell({ id, widget, role, binding, dataType, render, registry, data, isCurrent: () => live && run === token && !this.disposed, fail, fellBack, update: delivered });
+      deliver = (data, run) => this.deliverCell({ id, widget, role, binding, dataType, render: render!, registry, data, isCurrent: () => live && run === token && !this.disposed, fail, fellBack, update: delivered });
       // A re-run during the mount replaced `latest`: the newest run delivers.
       await deliver(latest!.data, latest!.run);
     };
@@ -903,11 +906,49 @@ export class DashboardRoot {
         update({ state: this.keepDrawing && drawn ? 'reloading' : 'loading' });
         if (deliver) void deliver(latest.data, latest.run);
       },
+      replace: (next, values) => {
+        // The extension id follows the widget id, and a run that ended has no extension to send to.
+        if (!live || ended || next.id !== widget.id || renderType === undefined) return false;
+        const stamped = this.stampRender(next, role, renderType);
+        if ('problem' in stamped) return false;
+        widget = next;
+        render = stamped.render;
+        binding = this.bindingOf(next, failure);
+        source = sourceOf(binding);
+        current = values;
+        update({ state: this.keepDrawing && drawn ? 'reloading' : sendsRequest(binding) ? 'loading' : 'shown' });
+        // A run whose binding has not started yet starts it with the new widget and `current`.
+        if (latest === undefined) return true;
+        latest = start(values);
+        if (deliver) void deliver(latest.data, latest.run);
+        return true;
+      },
       ended: () => ended,
       requestFailed: () => requestFailed,
       waitsOn: (answer) => awaited === answer,
-      source,
+      get source() {
+        return source;
+      },
     };
+  }
+
+  /**
+   * The widget's render stamped and registered as its own instance, so it is validated against its exact render type,
+   * as the data is against its data type; or the problem that fails it. Reading and copying the render runs inside the
+   * try: a render from an in-code host may throw from a getter.
+   */
+  private stampRender(widget: WidgetInstance, role: Role, renderType: string): { render: Record<string, unknown> } | { problem: string } {
+    let render: Record<string, unknown> | undefined;
+    try {
+      const named = RENDER_RESERVED_FIELDS.find((field) => Object.hasOwn(widget.render, field));
+      if (named) return { problem: `the render carries the GTS field ${named}` };
+      render = { ...widget.render, id: renderStampIdOf(renderType, widget.id, role) };
+      this.types.register(render);
+      return { render };
+    } catch (error) {
+      const problem = firstLinesOf(error, 2, CANNOT_SHOW);
+      return { problem: render ? `the render fails ${renderType}: ${problem}` : `the render cannot be read: ${problem}` };
+    }
   }
 
   /** Stamps a binding run's data and sends `render_widget`, unless a newer run or the cell's leave made the run stale. */

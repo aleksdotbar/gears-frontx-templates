@@ -2037,21 +2037,22 @@ describe('variables from the host', () => {
     }, 15_000);
   });
 
-  describe('a cell that sends no request', () => {
-    /** The frame of every loader that appears in the page from now on: a cell's frame, or null for the dashboard-level loader. */
-    const watchLoaders = () => {
-      const frames: (Element | null)[] = [];
-      const observer = new MutationObserver((records) => {
-        for (const record of records) {
-          for (const node of record.addedNodes) {
-            if (!(node instanceof HTMLElement)) continue;
-            for (const status of [node, ...node.querySelectorAll<HTMLElement>('[role="status"]')].filter((each) => each.getAttribute('role') === 'status')) frames.push(status.closest('[data-cell-frame]'));
-          }
+  /** The frame of every loader that appears in the page from now on: a cell's frame, or null for the dashboard-level loader. */
+  const watchLoaders = () => {
+    const frames: (Element | null)[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof HTMLElement)) continue;
+          for (const status of [node, ...node.querySelectorAll<HTMLElement>('[role="status"]')].filter((each) => each.getAttribute('role') === 'status')) frames.push(status.closest('[data-cell-frame]'));
         }
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-      return { frames, stop: () => observer.disconnect() };
-    };
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return { frames, stop: () => observer.disconnect() };
+  };
+
+  describe('a cell that sends no request', () => {
     const markdownId = demo.layout.cells.find((cell) => cell.widget.id.includes('.markdown_card.'))!.widget.id;
     const heading = { size: 'large', frame: false, widget: { id: markdownId, render: { body: '## Section' } } };
     const titled = (cell: (typeof CELLS)[number], title: string) => ({ ...cell, widget: { ...cell.widget, title } });
@@ -2145,6 +2146,118 @@ describe('variables from the host', () => {
     expect([...counting.sent].sort()).toEqual(['/api/demo/repos/first?period=7d', '/api/demo/repos/second?period=7d']);
     view.unmount();
   }, 20_000);
+
+  describe('a drawn cell whose widget a refresh changes under the same widget id', () => {
+    /**
+     * A metric entry that writes the title, the caption and the value it receives, and counts its mounts and unmounts.
+     * It refuses a render whose caption is `refused`, so that render_widget falls back.
+     */
+    const captionEntries = () => {
+      const counts = { mounted: 0, unmounted: 0 };
+      const entry = (): MfeEntryLifecycle => {
+        let output: HTMLElement | undefined;
+        return {
+          mount(container, bridge) {
+            counts.mounted += 1;
+            output = document.createElement('output');
+            container.appendChild(output);
+            bridge.registerActionHandler(
+              RENDER_WIDGET_ACTION_ID,
+              ActionHandler.fromFunction(async (_type, payload) => {
+                const { title, render, data } = payload as { title?: string; render: { value_label?: string }; data?: { value?: unknown } };
+                if (render.value_label === 'refused') throw new Error('refused');
+                output!.textContent = `${title}: ${render.value_label} ${String(data?.value)}`;
+              }),
+            );
+          },
+          unmount() {
+            counts.unmounted += 1;
+            output?.remove();
+          },
+        };
+      };
+      return { counts, entries: { ...entries, [METRIC]: entry } };
+    };
+    /** The cell on its own request that names the period, with a title and a caption. */
+    const shownAs = (title: string, caption: string) => ({ ...CELLS[2], widget: { ...CELLS[2].widget, title, render: { value_label: caption } } });
+    const outputOf = (container: HTMLElement) => container.querySelector('[data-widget-extension]')?.shadowRoot?.querySelector('output');
+    const ACTIVITY = '/api/demo/repos/activity?period=30d';
+
+    it.each([
+      ['keeps its extension mounted and its drawing busy under keepDrawing, then draws the new render', 'Deploys', 'last full week', true],
+      ['keeps its extension mounted and its drawing busy under keepDrawing, then draws the new title', 'Releases', 'last full day', true],
+      ['mounts its extension again behind its loader by default', 'Deploys', 'last full week', false],
+    ])('%s', async (_case, title, caption, keepDrawing) => {
+      let file = fileOf(undefined, [shownAs('Deploys', 'last full day')]);
+      // Every answer takes 300 ms, so the state of the cell while its new answer is on its way stays on screen.
+      const counting = countingHost(file, { [ACTIVITY]: 300 });
+      const { counts, entries: withCounts } = captionEntries();
+      const root = new DashboardRoot({ host: { ...counting.host, loadFile: () => Promise.resolve(file) }, entries: withCounts, origin: 'http://localhost', keepDrawing });
+      const view = render(<PeriodHost root={root} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+      await waitFor(() => expect(values(view.container)).toEqual(['Deploys: last full day 30']), { timeout: 5000 });
+      const before = outputOf(view.container);
+      counting.sent.length = 0;
+      const loaders = watchLoaders();
+      file = fileOf(undefined, [shownAs(title, caption)]);
+      await act(async () => expect(await root.refresh()).toEqual({ ok: true }));
+      await counting.received(ACTIVITY);
+      if (keepDrawing) {
+        await waitFor(() => expect(view.container.querySelectorAll('[aria-busy="true"]')).toHaveLength(1), { timeout: 5000 });
+        expect(values(view.container)).toEqual(['Deploys: last full day 30']);
+      } else {
+        await waitFor(() => expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy(), { timeout: 5000 });
+      }
+      await waitFor(() => expect(values(view.container)).toEqual([`${title}: ${caption} 30`]), { timeout: 5000 });
+      loaders.stop();
+      expect(counting.sent).toEqual([ACTIVITY]);
+      if (keepDrawing) {
+        expect(counts).toEqual({ mounted: 1, unmounted: 0 });
+        expect(outputOf(view.container)).toBe(before);
+        expect(loaders.frames).toEqual([]);
+        expect(view.container.querySelector('[aria-busy="true"]')).toBeNull();
+      } else {
+        expect(counts).toEqual({ mounted: 2, unmounted: 1 });
+        expect(loaders.frames.length).toBeGreaterThan(0);
+      }
+      view.unmount();
+    }, 20_000);
+
+    it('runs once with its new widget and the new value, mounted and drawn, under keepDrawing when a variable switch and a refresh land in one commit', async () => {
+      let file = fileOf(undefined, [shownAs('Deploys', 'last full day')]);
+      const counting = countingHost(file);
+      const { counts, entries: withCounts } = captionEntries();
+      const root = new DashboardRoot({ host: { ...counting.host, loadFile: () => Promise.resolve(file) }, entries: withCounts, origin: 'http://localhost', keepDrawing: true });
+      const view = render(<RefreshingPeriodHost root={root} />);
+      await waitFor(() => expect(values(view.container)).toEqual(['Deploys: last full day 30']), { timeout: 5000 });
+      const before = outputOf(view.container);
+      counting.sent.length = 0;
+      const loaders = watchLoaders();
+      file = fileOf(undefined, [shownAs('Deploys', 'last full week')]);
+      fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+      await waitFor(() => expect(values(view.container)).toEqual(['Deploys: last full week 7']), { timeout: 5000 });
+      await settle();
+      loaders.stop();
+      expect(counting.sent).toEqual(['/api/demo/repos/activity?period=7d']);
+      expect(counts).toEqual({ mounted: 1, unmounted: 0 });
+      expect(outputOf(view.container)).toBe(before);
+      expect(loaders.frames).toEqual([]);
+      view.unmount();
+    }, 20_000);
+
+    it('mounts again and draws under keepDrawing when a refresh changes a widget whose render_widget fell back', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      let file = fileOf(undefined, [shownAs('Deploys', 'refused')]);
+      const counting = countingHost(file);
+      const root = new DashboardRoot({ host: { ...counting.host, loadFile: () => Promise.resolve(file) }, entries: captionEntries().entries, origin: 'http://localhost', keepDrawing: true });
+      const view = render(<PeriodHost root={root} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+      expect(await screen.findByText(CANNOT, {}, { timeout: 5000 })).toBeTruthy();
+      file = fileOf(undefined, [shownAs('Deploys', 'last full week')]);
+      await act(async () => expect(await root.refresh()).toEqual({ ok: true }));
+      await waitFor(() => expect(values(view.container)).toEqual(['Deploys: last full week 30']), { timeout: 5000 });
+      expect(screen.queryByText(CANNOT)).toBeNull();
+      view.unmount();
+    }, 20_000);
+  });
 
   it('sends no request for the data of a widget type outside data_widget, and renders it without data', async () => {
     const WIDGET_BASE = 'gts.frontx.dashboard.widget.widget.v1~';
