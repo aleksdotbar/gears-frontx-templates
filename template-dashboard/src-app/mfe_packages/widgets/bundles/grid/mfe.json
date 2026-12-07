@@ -254,6 +254,11 @@
               "enum": ["shared", "content"],
               "default": "shared",
               "description": "Optional way the columns get their widths. shared (the default): the columns share the grid's width, each column's width is its track, and a long value wraps. content: each column is as wide as its widest value or its title on the page shown, every value stays on one line, and a grid wider than its cell scrolls sideways inside it. The widths follow the rows of the current page, so they can change when the viewer pages, sorts or searches. A column with overflow truncate is then as wide as its longest value on the page and cuts nothing."
+            },
+            "row_numbers": {
+              "type": "boolean",
+              "default": false,
+              "description": "Optional first column titled # that numbers the shown rows from 1, in the shown order: after a sort it numbers the sorted rows, after a search the matching rows, and a later page goes on from the page before. It cannot be sorted, and it stays in place with frozen columns. false (the default) draws none."
             }
           }
         }
