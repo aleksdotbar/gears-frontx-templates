@@ -70,6 +70,28 @@
                   }
                 }
               }
+            },
+            "x_order": {
+              "type": "array",
+              "description": "Optional, matrix mode only. The x categories to draw first, in this order, also a category with no row, whose tiles are empty. The other categories of the rows follow in the order of their first appearance. Not allowed in calendar mode (a cross-check the widget runs).",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "y_order": {
+              "type": "array",
+              "description": "Optional, matrix mode only. The y categories to draw first, in this order, also a category with no row, whose tiles are empty. The other categories of the rows follow in the order of their first appearance. Not allowed in calendar mode (a cross-check the widget runs).",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              }
             }
           }
         }

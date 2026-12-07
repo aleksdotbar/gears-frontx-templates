@@ -268,6 +268,10 @@ export interface HeatmapData {
    * In calendar mode x is a `YYYY-MM-DD` date and y is omitted or null; in matrix mode an omitted y counts as null.
    */
   rows: { x: string | number | null; y?: string | number | null; value: number | null }[];
+  /** Matrix mode only: the x categories to draw first, in this order, also those with no row; the others follow in first appearance. */
+  x_order?: (string | number | null)[];
+  /** Matrix mode only: the y categories to draw first, in this order, also those with no row; the others follow in first appearance. */
+  y_order?: (string | number | null)[];
 }
 
 /** The `markdown_card` render: the CommonMark body to show, with embedded HTML as text. It carries no data. */
