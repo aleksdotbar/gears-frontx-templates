@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import type { CSSProperties } from 'react';
-import { Text } from '@gears-frontx/ui-kit';
+import { Text, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@gears-frontx/ui-kit';
 import type { PickedMark, RenderWidgetPayload } from '@gears-frontx/frontx-dashboard-root/contract';
 
 import { formatValue, nonFiniteProblemOf, percentInRange, textOf } from '../format';
@@ -307,12 +307,24 @@ export function TreemapChart({
   // for): no tile, no group face and no group header.
   const hasRoom = (tileBox: TileBox) => tileBox.width > 0 && tileBox.height > 0;
 
-  /** One tile: an image named by its item and value, or with drill-down a button that picks its row. */
+  /**
+   * One tile: an image named by its item and value, or with drill-down a button that picks its row. Hover, and keyboard
+   * focus on a button, show its tooltip, which names the group, the label and the value whatever the tile writes.
+   */
   const tileOf = (tile: Tile, onPick: ((row: number) => void) | undefined) => {
     if (!hasRoom(tile.box)) return null;
     const text = textOfTile(tile);
     const name = nameOf(tile);
     const style = { ...place(tile.box), '--tile': tile.colour } as CSSProperties;
+    const tooltip = (
+      <TooltipContent container={container ?? undefined} positionMethod="fixed" className={styles.treemapTooltip}>
+        {tile.group ? <span className={styles.treemapTooltipGroup}>{tile.group}</span> : null}
+        <span className={styles.tooltipRow}>
+          <span>{tile.label}</span>
+          <span className={styles.tooltipValue}>{valueTextOf(tile)}</span>
+        </span>
+      </TooltipContent>
+    );
     const content =
       text.label === null && text.value === null ? null : (
         <span className={styles.treemapText}>
@@ -331,14 +343,16 @@ export function TreemapChart({
         </span>
       );
     const share = percentInRange(shareOf(tile.value));
-    return onPick ? (
-      <button key={tile.index} type="button" className={`${styles.treemapTile} ${styles.treemapButton}`} style={style} title={name} aria-label={name} data-share={share} onClick={() => onPick(tile.index)}>
-        {content}
-      </button>
+    const face = onPick ? (
+      <button type="button" className={`${styles.treemapTile} ${styles.treemapButton}`} style={style} aria-label={name} data-share={share} onClick={() => onPick(tile.index)} />
     ) : (
-      <span key={tile.index} role="img" className={styles.treemapTile} style={style} title={name} aria-label={name} data-share={share}>
-        {content}
-      </span>
+      <span role="img" className={styles.treemapTile} style={style} aria-label={name} data-share={share} />
+    );
+    return (
+      <Tooltip key={tile.index}>
+        <TooltipTrigger render={face}>{content}</TooltipTrigger>
+        {tooltip}
+      </Tooltip>
     );
   };
 
@@ -356,36 +370,39 @@ export function TreemapChart({
         container={container}
         draw={(onPick) => (
           <div ref={measureBox} className={styles.treemapBox} style={TEXT_ROOM}>
-            {grouped
-              ? groups.map((group) => (
-                  <Fragment key={group.key === null ? 'null' : `group:${group.key}`}>
-                    {hasRoom(group.face) ? <span aria-hidden="true" className={styles.treemapGroupFace} style={{ ...place(group.face), '--tile': group.colour } as CSSProperties} /> : null}
-                    {group.head !== null && hasRoom(group.head) ? (
-                      <Text
-                        typography="label"
-                        render={<span />}
-                        className={styles.treemapGroupHead}
-                        style={{ ...place(group.head), '--tile': group.colour } as CSSProperties}
-                        title={[group.totalText === null ? group.name : `${group.name}: ${group.totalText}`, ...(showShare ? [`${groupShareOf(group)} ${texts.treemap.ofTotal}`] : [])].join(', ')}
-                      >
-                        {/* One inline run: the header is a flex box, which drops the spaces at the edges of its text runs. */}
-                        <span>
-                          {group.name}
-                          {group.withTotal ? (
-                            <>
-                              {GROUP_SEPARATOR}
-                              {group.totalText !== null ? <span className={styles.treemapValue}>{group.totalText}</span> : null}
-                              {showShare && group.totalText !== null ? ' ' : null}
-                              {showShare ? <span className={styles.treemapShare}>{groupShareOf(group)}</span> : null}
-                            </>
-                          ) : null}
-                        </span>
-                      </Text>
-                    ) : null}
-                    {group.tiles.map((tile) => tileOf(tile, onPick))}
-                  </Fragment>
-                ))
-              : flat.map((tile) => tileOf(tile, onPick))}
+            {/* The provider opens a tile's tooltip at once, as a chart tooltip opens. */}
+            <TooltipProvider>
+              {grouped
+                ? groups.map((group) => (
+                    <Fragment key={group.key === null ? 'null' : `group:${group.key}`}>
+                      {hasRoom(group.face) ? <span aria-hidden="true" className={styles.treemapGroupFace} style={{ ...place(group.face), '--tile': group.colour } as CSSProperties} /> : null}
+                      {group.head !== null && hasRoom(group.head) ? (
+                        <Text
+                          typography="label"
+                          render={<span />}
+                          className={styles.treemapGroupHead}
+                          style={{ ...place(group.head), '--tile': group.colour } as CSSProperties}
+                          title={[group.totalText === null ? group.name : `${group.name}: ${group.totalText}`, ...(showShare ? [`${groupShareOf(group)} ${texts.treemap.ofTotal}`] : [])].join(', ')}
+                        >
+                          {/* One inline run: the header is a flex box, which drops the spaces at the edges of its text runs. */}
+                          <span>
+                            {group.name}
+                            {group.withTotal ? (
+                              <>
+                                {GROUP_SEPARATOR}
+                                {group.totalText !== null ? <span className={styles.treemapValue}>{group.totalText}</span> : null}
+                                {showShare && group.totalText !== null ? ' ' : null}
+                                {showShare ? <span className={styles.treemapShare}>{groupShareOf(group)}</span> : null}
+                              </>
+                            ) : null}
+                          </span>
+                        </Text>
+                      ) : null}
+                      {group.tiles.map((tile) => tileOf(tile, onPick))}
+                    </Fragment>
+                  ))
+                : flat.map((tile) => tileOf(tile, onPick))}
+            </TooltipProvider>
           </div>
         )}
       />
