@@ -871,16 +871,13 @@ describe('cartesian_chart', () => {
       return ticks;
     };
 
-    it.each([['auto', {}], ['every', { x_axis: { tick_labels: 'every' as const } }]])(
-      'labels each of 12 long names on an upright chart (tick_labels %s), cut to its slot, with the full name on hover',
-      (_mode, extra) => {
-        const ticks = ticksOf(LONG, extra);
-        expect(ticks).toHaveLength(12);
-        // The 640px test chart gives each of 12 categories about 49px: 6 characters, the last an ellipsis.
-        expect(ticks.map((tick) => tick.shown)).toEqual(LONG.map((name) => `${Array.from(name).slice(0, 5).join('').trimEnd()}\u2026`));
-        expect(ticks.map((tick) => tick.full)).toEqual(LONG);
-      },
-    );
+    it('labels each of 12 long names on an upright chart, cut to its slot, with the full name on hover', () => {
+      const ticks = ticksOf(LONG);
+      expect(ticks).toHaveLength(12);
+      // The 640px test chart gives each of 12 categories about 49px: 6 characters, the last an ellipsis.
+      expect(ticks.map((tick) => tick.shown)).toEqual(LONG.map((name) => `${Array.from(name).slice(0, 5).join('').trimEnd()}\u2026`));
+      expect(ticks.map((tick) => tick.full)).toEqual(LONG);
+    });
 
     it('keeps a name that fits its slot whole, with no title', () => {
       expect(ticksOf(['Web', 'Data', 'Infra'])).toEqual([
@@ -892,7 +889,7 @@ describe('cartesian_chart', () => {
 
     it('labels every 2nd of 24 names when a slot cannot hold a short label, each cut to the room of two slots', () => {
       const long = Array.from({ length: 24 }, (_, index) => `Category number ${String(index).padStart(3, '0')}`);
-      const ticks = ticksOf(long, { x_axis: { tick_labels: 'every' } });
+      const ticks = ticksOf(long);
       expect(ticks.map((tick) => tick.full)).toEqual(long.filter((_, index) => index % 2 === 0));
       expect(ticks.every((tick) => tick.shown.endsWith('\u2026') && Array.from(tick.shown).length >= 5)).toBe(true);
     });

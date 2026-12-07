@@ -39,11 +39,8 @@ const namesOf = (label: string) =>
 const namesTickedBy = (tick: string, names: string[]) => names.filter((name) => name === tick || (tick.endsWith('…') && name.startsWith(tick.slice(0, -1))));
 
 describe('cartesian_chart long category names', () => {
-  it.each<[string, CartesianRender['x_axis']]>([
-    ['auto', undefined],
-    ['every', { tick_labels: 'every' }],
-  ])('cuts the long names of a vertical bar chart with an ellipsis, so tick_labels %s labels at least half of the bars', (_mode, x_axis) => {
-    const { container } = render(<CartesianChart payload={{ render: { x_axis, series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(LONG) }} label="Runs" />);
+  it('cuts the long names of a vertical bar chart with an ellipsis, so it labels at least half of the bars', () => {
+    const { container } = render(<CartesianChart payload={{ render: { series: [{ name: 'Runs', type: 'bar' }] }, data: dataOf(LONG) }} label="Runs" />);
     const ticks = ticksOf(container, 'x');
     expect(ticks.length).toBeGreaterThanOrEqual(LONG.length / 2);
     for (const tick of ticks) {
@@ -288,12 +285,52 @@ describe('cartesian_chart labels at the edges of a category axis', () => {
     const unlabelledLast = drawn(names, 'line', undefined);
     expect(unlabelledLast.last.textContent).not.toBe(names.at(-1));
     expect(unlabelledLast.plotRight).toBe(drawn(['A', ...names.slice(1, -1), 'B'], 'line', undefined).plotRight);
+    const whole = drawn(names, 'line', { tick_labels: 'every' });
+    expect(whole.last.textContent, 'with tick_labels every').not.toBe(names.at(-1));
+    expect(whole.plotRight, 'with tick_labels every').toBe(unlabelledLast.plotRight);
   });
 
-  it('keeps the plot of a bar chart as wide whatever its last label, which stands in the middle of its band', () => {
-    const plotRightOf = (names: string[]) => drawn(names, 'bar', undefined).plotRight;
+  it.each<[string, CartesianRender['x_axis']]>([
+    ['auto', undefined],
+    ['every', { tick_labels: 'every' }],
+  ])('keeps the plot of a bar chart as wide whatever its last label, which stands in the middle of its band (tick_labels %s)', (_mode, x_axis) => {
+    const plotRightOf = (names: string[]) => drawn(names, 'bar', x_axis).plotRight;
     expect(plotRightOf(MONTHS)).toBe(plotRightOf(['A', 'B', 'C']));
     expect(plotRightOf(TEAMS)).toBe(plotRightOf(['A', 'B', 'C']));
+  });
+});
+
+describe('cartesian_chart tick_labels every on a level axis', () => {
+  // 37 days, named as a host names a daily category: Sep 1 to Oct 7. At this count the room kept at the plot's edges
+  // decides whether a whole label fits.
+  const DAYS = Array.from({ length: 37 }, (_, index) => (index < 30 ? `Sep ${index + 1}` : `Oct ${index - 29}`));
+  const labelsOf = (names: string[], type: 'line' | 'bar', x_axis: CartesianRender['x_axis']) => {
+    const { container, unmount } = render(<CartesianChart payload={{ render: { x_axis, series: [{ name: 'Runs', type }] }, data: dataOf(names) }} />);
+    const labels = [...container.querySelectorAll('.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value')].map((tick) => {
+      const text = tick.textContent ?? '';
+      const half = (text.length * TICK_CHAR_WIDTH) / 2;
+      return { text, left: Number(tick.getAttribute('x')) - half, right: Number(tick.getAttribute('x')) + half };
+    });
+    unmount();
+    return labels;
+  };
+
+  it.each<[string, 'line' | 'bar', string[]]>([
+    ['37 days of a line chart', 'line', DAYS],
+    ['37 days of a bar chart', 'bar', DAYS],
+    ['7 names of 30 characters of a bar chart', 'bar', LONG.slice(0, 7).map((name) => name.slice(0, 30))],
+  ])('writes the whole name of every n-th one of %s, no two names touching and none past the chart', (_case, type, names) => {
+    const labels = labelsOf(names, type, { tick_labels: 'every' });
+    const step = names.indexOf(labels[1]?.text);
+    expect(step, 'the names are thinned out').toBeGreaterThan(1);
+    expect(labels.map((label) => label.text)).toEqual(names.filter((_, index) => index % step === 0));
+    labels.slice(1).forEach((label, index) => expect(label.left, `should keep apart: ${labels[index].text} and ${label.text}`).toBeGreaterThan(labels[index].right));
+    expect(labels[0].left, `should not pass the left edge: ${labels[0].text}`).toBeGreaterThanOrEqual(0);
+    expect(labels.at(-1)!.right, `should not pass the right edge: ${labels.at(-1)!.text}`).toBeLessThanOrEqual(640);
+  });
+
+  it('cuts the names of the same days of a line chart with tick_labels auto', () => {
+    expect(labelsOf(DAYS, 'line', undefined).some((label) => label.text.endsWith('…'))).toBe(true);
   });
 });
 

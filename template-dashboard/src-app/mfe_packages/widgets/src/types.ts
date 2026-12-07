@@ -54,9 +54,11 @@ export interface CartesianRender {
     /** A value axis only: the format of its numbers, in its ticks, the tooltip, the data view and the text alternative. */
     value_format?: ValueFormat;
     /**
-     * `auto` skips labels that would collide; `every` labels every category, thinning out only when they cannot fit.
+     * `auto` skips labels that would collide; `every` does too, except on the level ticks of an upright chart wide enough
+     * for its longest label: there it writes each label whole, and labels every 2nd, 3rd... category where a slot
+     * cannot hold that label.
      * `all` names every category of a horizontal chart, which grows as tall as its categories need; on a vertical
-     * chart it labels as `every`.
+     * chart it labels as `auto`.
      */
     tick_labels?: 'auto' | 'every' | 'all';
     /** `auto` keeps the angle that shows the most of each category label: 0, then -45, then -90, each judged by the characters of the labels it keeps over the bands it names; on a tie the lower axis stays. */

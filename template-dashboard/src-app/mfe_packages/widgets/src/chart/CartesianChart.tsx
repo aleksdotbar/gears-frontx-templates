@@ -884,9 +884,12 @@ export function CartesianChart({
   const levelPlotWidth = width - primaryWidth - (secondary ? secondaryWidth : 8);
   // INVARIANT: With bars, Recharts gives each category a band and puts its tick in the middle of the band. Without bars, the first tick is on the plot's left edge.
   const bands = axis === 'category' && data.series.some((series) => typeOf(series.name) === 'bar') ? rows.length : 0;
-  // The left margin for a first label that runs `run` px left of its tick. The label can use the y axis and half of the first band.
-  // The margin makes each band narrower, so the margin solves margin = run - primaryWidth - (levelPlotWidth - margin) / (2 × bands).
-  const leftMarginOf = (run: number) => Math.max(0, Math.ceil(bands > 0 ? (2 * bands * (run - primaryWidth) - levelPlotWidth) / (2 * bands - 1) : run - primaryWidth));
+  // The margin for an edge label that runs `run` px past its tick toward the edge, where `room` px outside the plot are
+  // free. The label can use that room and half of the edge band. The margin makes each band narrower, so the margin
+  // solves margin = run - room - (plot - margin) / (2 × bands), with plot the plot's width with no margin on that side.
+  const marginOf = (run: number, room: number, plot: number) => Math.max(0, Math.ceil(bands > 0 ? (2 * bands * (run - room) - plot) / (2 * bands - 1) : run - room));
+  // The left margin for a first label that runs `run` px left of its tick, which can use the y axis.
+  const leftMarginOf = (run: number) => marginOf(run, primaryWidth, levelPlotWidth);
   // A rotated label runs left of its tick: the first one's label can pass the y axis, so the chart keeps that room and the plot is narrower by it.
   const overhangOf = (angle: 0 | -45 | -90, firstLabel: number) =>
     angle === 0 ? 0 : leftMarginOf(Math.ceil(firstLabel * TICK_CHAR_WIDTH * Math.cos((Math.abs(angle) * Math.PI) / 180)));
@@ -1224,11 +1227,23 @@ export function CartesianChart({
   // A value or time axis draws its own few number ticks, which minTickGap keeps apart.
   const categories = axis === 'category';
   const level = !horizontal && angle === 0;
-  const needed = horizontal ? TICK_TEXT_HEIGHT : level ? Math.min(longest, MIN_LABEL_CHARS + 1) * TICK_CHAR_WIDTH + 8 : TICK_TEXT_HEIGHT / sine;
+  // `every` writes each level category label whole where the plot holds one. The plot keeps room left of it for the
+  // first label and right of it for the last labelled one. Its step is judged on the plot less the left room and the
+  // most room the right one can take, so the room kept never cuts a label or brings two together.
+  const every = level && categories && rows.length > 0 && render.x_axis?.tick_labels === 'every';
+  const rightGap = secondary ? secondaryWidth : 8;
+  const halfOf = (row: number) => Math.ceil((tickText(rows[row].x ?? null).length * TICK_CHAR_WIDTH) / 2);
+  const longestHalf = Math.ceil((longest * TICK_CHAR_WIDTH) / 2);
+  const wholeLeft = every ? marginOf(halfOf(0), primaryWidth, levelPlotWidth - Math.max(0, longestHalf - rightGap)) : 0;
+  const mostWholeRight = every ? marginOf(longestHalf, rightGap, levelPlotWidth - wholeLeft) : 0;
+  const whole = every && levelPlotWidth - wholeLeft - mostWholeRight >= longest * TICK_CHAR_WIDTH + 8;
+  const needed = horizontal ? TICK_TEXT_HEIGHT : level ? (whole ? longest : Math.min(longest, MIN_LABEL_CHARS + 1)) * TICK_CHAR_WIDTH + 8 : TICK_TEXT_HEIGHT / sine;
   const slotIn = (length: number) => (rows.length > 0 ? length / rows.length : 0);
   // The step is judged before the room kept at the plot's edges, so that room never changes which categories are labelled.
-  const edgelessSlot = slotIn(horizontal ? plotHeight : levelPlotWidth - rotatedOverhang);
+  const edgelessSlot = slotIn(horizontal ? plotHeight : levelPlotWidth - rotatedOverhang - (whole ? wholeLeft + mostWholeRight : 0));
   const tickStep = edgelessSlot > 0 ? Math.max(1, Math.ceil(needed / edgelessSlot)) : 1;
+  const lastLabelled = rows.length - 1 - ((rows.length - 1) % tickStep);
+  const wholeRight = whole ? marginOf(halfOf(lastLabelled) - (rows.length - 1 - lastLabelled) * edgelessSlot, rightGap, levelPlotWidth - wholeLeft) : 0;
   // Without bars the first and the last tick stand on the plot's edges, and a labelled one runs past its edge: a level
   // label by half its width, cut to the room of a plot without edge room, which only narrows the plot and so never
   // lengthens a cut; a turned label ends at its tick, its line about a line's height right of it.
@@ -1239,8 +1254,8 @@ export function CartesianChart({
     const shown = cutLabel(tickText(rows[row].x ?? null), charsIn(tickStep * edgelessSlot - 8));
     return Math.ceil((shown.length * TICK_CHAR_WIDTH) / 2);
   };
-  const leftRoom = level ? leftMarginOf(edgeRunOf(0)) : rotatedOverhang;
-  const rightRoom = Math.max(0, edgeRunOf(rows.length - 1) - (secondary ? secondaryWidth : 8));
+  const leftRoom = whole ? wholeLeft : level ? leftMarginOf(edgeRunOf(0)) : rotatedOverhang;
+  const rightRoom = whole ? wholeRight : Math.max(0, edgeRunOf(rows.length - 1) - rightGap);
   const plotWidth = horizontal ? width - categoryWidth - 8 : levelPlotWidth - leftRoom - rightRoom;
   const slot = slotIn(horizontal ? plotHeight : plotWidth);
   const labelChars = horizontal ? charsIn(categoryWidth - 12 - (xAxisTitle ? AXIS_TITLE : 0)) : level ? charsIn(tickStep * slot - 8) : turnedChars;
