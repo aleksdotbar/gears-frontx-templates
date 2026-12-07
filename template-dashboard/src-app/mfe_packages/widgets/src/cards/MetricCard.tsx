@@ -154,7 +154,8 @@ function changeTextOf(shown: string | null, spoken: string | null): ReactNode {
  * change alone, then `reference_label` as plain text; the reference's own value is not shown. A percent value changes
  * in percentage points, rounded as the headline; any other value by its relative percent, written as the trend writes
  * it with a plus before a rise, and against a 0 reference by the direction icon alone. A change that shows as zero is
- * flat, unsigned and neutral.
+ * flat, unsigned and neutral. Under `badge` the label is no text after the badge: it is the badge's hover title and the
+ * end of its accessible name.
  * A screen reader reads the icon's name, the change and the label in that order; points are read in their spoken form.
  */
 function ReferenceChange({ value, reference, render, valueFormat, texts, locale }: ComparisonProps) {
@@ -175,16 +176,19 @@ function ReferenceChange({ value, reference, render, valueFormat, texts, locale 
   }
   const direction = directionOf(value, reference, zero);
   const Icon = ICON[direction];
+  // The render type requires the label with these forms; a render that skipped the type draws none.
+  const label = render.reference_label || undefined;
+  const inBadge = render.reference_display === 'badge';
   return (
     <>
-      <Badge variant={variantOf(direction, render.better)}>
+      <Badge variant={variantOf(direction, render.better)} title={inBadge ? label : undefined}>
         <Icon role="img" aria-label={texts.trend[direction]} />
         {changeTextOf(shown, spoken)}
+        {inBadge && label ? <VisuallyHidden> {label}</VisuallyHidden> : null}
       </Badge>
-      {/* The render type requires the label with this form; a render that skipped the type draws none. */}
-      {render.reference_label ? (
+      {!inBadge && label ? (
         <Text typography="meta" tone="muted" render={<span />}>
-          {render.reference_label}
+          {label}
         </Text>
       ) : null}
     </>
@@ -193,7 +197,8 @@ function ReferenceChange({ value, reference, render, valueFormat, texts, locale 
 
 /** The comparison with `reference_value` in the form `reference_display` names: the change alone, or the values. */
 function Comparison(props: ComparisonProps) {
-  return props.render.reference_display === 'change' ? <ReferenceChange {...props} /> : <Reference {...props} />;
+  const display = props.render.reference_display;
+  return display === 'change' || display === 'badge' ? <ReferenceChange {...props} /> : <Reference {...props} />;
 }
 
 /**

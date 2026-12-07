@@ -480,6 +480,13 @@ describe('metric_card reference as a change', () => {
     expect(read(both.container)).toMatchObject({ visible: '-3.2 Pp.', spoken: 'Down -3.2 Prozentpunkte' });
   });
 
+  it('shows the change alone with reference_display badge, the label being the badge title and the end of its accessible name', () => {
+    const { container } = change(263, 210, undefined, { reference_display: 'badge' });
+    expect(read(container)).toEqual({ visible: '+25.24%', spoken: `Up +25.24% ${LABEL}`, icon: 'Up', paint: 'success', after: undefined });
+    expect(badgesIn(container)[0].getAttribute('title')).toBe(LABEL);
+    expect(container.textContent).not.toContain('210');
+  });
+
   it('draws nothing after the badge for a render without a reference_label', () => {
     const { container } = render(<MetricCard payload={{ render: { reference_display: 'change' }, data: { value: 263, reference_value: 210 } }} />);
     expect(read(container)).toMatchObject({ visible: '+25.24%', after: undefined });

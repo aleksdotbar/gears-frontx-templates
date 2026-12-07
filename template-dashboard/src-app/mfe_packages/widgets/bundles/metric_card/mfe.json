@@ -93,15 +93,16 @@
             },
             "reference_label": {
               "type": "string",
-              "description": "Optional name of reference_value, such as Last week, written before it. Without it, Reference. With reference_display change it is required and follows the change, such as since the previous period, and must carry a character that is not whitespace."
+              "description": "Optional name of reference_value, such as Last week, written before it. Without it, Reference. With reference_display change or badge it is required and must carry a character that is not whitespace: change writes it after the change, such as since the previous period; badge makes it the badge's hover title and the end of its accessible name."
             },
             "reference_display": {
               "enum": [
                 "values",
-                "change"
+                "change",
+                "badge"
               ],
               "default": "values",
-              "description": "How the comparison with reference_value reads. values (the default): the reference's name and value and a badge with the difference. change: a badge with the direction icon and the change (percentage points for a percent value, the relative percent otherwise), followed by reference_label, which is then required and must carry a character that is not whitespace. The reference's own value is not shown."
+              "description": "How the comparison with reference_value reads. values (the default): the reference's name and value and a badge with the difference. change: a badge with the direction icon and the change (percentage points for a percent value, the relative percent otherwise), followed by reference_label, which is then required and must carry a character that is not whitespace. The reference's own value is not shown. badge: the badge of change alone; reference_label, then required as well, is not written beside it but is the badge's hover title and the end of its accessible name."
             },
             "link": {
               "type": "object",
@@ -137,7 +138,10 @@
             ],
             "properties": {
               "reference_display": {
-                "const": "change"
+                "enum": [
+                  "change",
+                  "badge"
+                ]
               }
             }
           },
