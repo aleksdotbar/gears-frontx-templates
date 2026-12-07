@@ -139,6 +139,28 @@ describe('metric_card', () => {
     expect(tooltip(bare)).toBe('');
   });
 
+  it('keeps the caption on one line ended in an ellipsis under value_label_overflow truncate, the full caption on hover and in its text, and wraps it otherwise', async () => {
+    // jsdom loads no stylesheet, so the test reads the widgets' styles from disk and reads what the cascade gives the caption.
+    const fs = (await import(/* @vite-ignore */ 'node:fs' as string)) as { readFileSync(path: URL, encoding: 'utf8'): string };
+    const here = import.meta.url;
+    document.head.append(Object.assign(document.createElement('style'), { textContent: fs.readFileSync(new URL('../widgets.module.css', here), 'utf8') }));
+    const caption = 'Median hours from the first review request to the approval';
+    const drawn = (overflow?: MetricCardRender['value_label_overflow']) => {
+      const { unmount } = render(<MetricCard payload={{ render: { value_label: caption, ...(overflow ? { value_label_overflow: overflow } : {}) }, data: { value: 18 } }} />);
+      const shown = screen.getByText(caption);
+      const style = getComputedStyle(shown);
+      // The caption's line may shrink below the caption, so the head's grid gives it the card's width and the ellipsis shows.
+      const shrinks = ['0', '0px'].includes(getComputedStyle(shown.parentElement!).getPropertyValue('min-inline-size'));
+      const result = { lines: style.whiteSpace === 'nowrap' ? 'one' : 'many', end: style.textOverflow, shrinks, hover: shown.getAttribute('title'), text: shown.textContent };
+      unmount();
+      return result;
+    };
+
+    expect(drawn('truncate')).toEqual({ lines: 'one', end: 'ellipsis', shrinks: true, hover: caption, text: caption });
+    for (const overflow of [undefined, 'wrap'] as const) expect(drawn(overflow), `value_label_overflow ${String(overflow)}`).toEqual({ lines: 'many', end: '', shrinks: false, hover: null, text: caption });
+    document.head.replaceChildren();
+  });
+
   it('shows the empty state for a null value', () => {
     render(<MetricCard payload={{ ...METRIC_CARD_SAMPLE, data: { ...METRIC_CARD_SAMPLE.data, value: null } }} />);
     expect(screen.getByText('No data to show')).toBeTruthy();

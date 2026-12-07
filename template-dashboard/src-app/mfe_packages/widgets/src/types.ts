@@ -203,6 +203,8 @@ export type Tones = Record<string, Tone>;
 /** The `metric_card` render: an optional caption of the headline value; without it, no caption shows. */
 export interface MetricCardRender {
   value_label?: string;
+  /** How a caption too long for its line draws: `wrap` (when absent) on as many lines as it needs; `truncate` on one line cut with an ellipsis, the full caption on hover. */
+  value_label_overflow?: 'wrap' | 'truncate';
   /** The direction of an improvement, for the trend's colour: `higher` when absent; `neutral` paints no change as better or worse. */
   better?: 'higher' | 'lower' | 'neutral';
   /** What `reference_value` is, such as last week; required with `reference_display` `change` or `badge`. */
