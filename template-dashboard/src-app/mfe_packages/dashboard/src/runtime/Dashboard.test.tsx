@@ -4026,6 +4026,22 @@ describe('actions from the host', () => {
     expect(calls).toEqual(['rows']);
   }, 15_000);
 
+  it('hands a menu action its button and its open state through the check, and skips an item whose menu has no boolean open', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const buttons: (HTMLButtonElement | null)[] = [];
+    const cellActions = (): CellAction[] => [
+      { id: 'more', label: 'More', onSelect: () => undefined, buttonRef: (element: HTMLButtonElement | null) => void buttons.push(element), menu: { open: true } },
+      { id: 'broken', label: 'Broken', onSelect: () => undefined, menu: { open: 'yes' } } as unknown as CellAction,
+    ];
+    const { container } = show(hostWith(fileWith([cellOf('c0a1', STATIC)])), { cellActions });
+    await waitFor(() => expect(shownCount(container)).toBe(2), { timeout: 5000 });
+    const more = cellNamed('c0a1').getByRole('button', { name: 'More' });
+    expect(buttons.at(-1)).toBe(more);
+    expect([more.getAttribute('aria-haspopup'), more.getAttribute('aria-expanded')]).toEqual(['menu', 'true']);
+    expect(cellNamed('c0a1').queryByRole('button', { name: 'Broken' })).toBeNull();
+    expect(hostLines(errors)).toEqual([expect.stringContaining('item 2 has a menu without a boolean open')]);
+  }, 15_000);
+
   it('writes one console line for a cellActions that throws, draws no host action in that slot, and keeps every other cell and the dashboard working', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const cellActions = (target: CellActionTarget): CellAction[] => {

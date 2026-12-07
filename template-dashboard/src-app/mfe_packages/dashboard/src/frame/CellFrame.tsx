@@ -1,4 +1,4 @@
-import { Component, isValidElement, useLayoutEffect, useReducer, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
+import { Component, isValidElement, useLayoutEffect, useReducer, useRef, useState, type ReactElement, type ReactNode, type Ref, type RefObject } from 'react';
 import { ExpandIcon } from 'lucide-react';
 import {
   Badge,
@@ -277,6 +277,10 @@ export interface CellAction {
   icon?: ReactElement | string | number | boolean | null | readonly (ReactElement | string | number)[];
   /** Runs when the viewer activates the button, with its item as `this`; the host's own closure knows the cell. */
   onSelect: () => void;
+  /** Receives the button, so the host can place a popup at it and give it the focus back. */
+  buttonRef?: Ref<HTMLButtonElement>;
+  /** Set when the button opens a menu: the button then says so with `aria-haspopup` and `aria-expanded`. */
+  menu?: { open: boolean };
 }
 
 const isIconPart = (value: unknown) => (typeof value === 'string' && value !== '') || typeof value === 'number' || isValidElement(value);
@@ -308,16 +312,17 @@ function Named({ name, container, children }: { name: string; container?: HTMLEl
  */
 function HostActions({ actions, container }: { actions?: readonly CellAction[]; container?: HTMLElement | ShadowRoot | null }) {
   return actions?.map((action) => {
-    const { id, label, icon } = action;
+    const { id, label, icon, buttonRef, menu } = action;
     // `onSelect` runs with its item as `this` (see `CellAction`), the way the root calls one, so an action written
     // with method syntax reads it.
     const select = () => Reflect.apply(action.onSelect, action, []);
+    const popup = { ref: buttonRef, 'aria-haspopup': menu ? ('menu' as const) : undefined, 'aria-expanded': menu?.open };
     return (
       <Named key={id} name={label} container={container}>
         {isIcon(icon) ? (
-          <Button variant="ghost" size="sm" aria-label={label} icon={icon as ReactNode} onClick={select} />
+          <Button {...popup} variant="ghost" size="sm" aria-label={label} icon={icon as ReactNode} onClick={select} />
         ) : (
-          <Button variant="ghost" size="sm" className={styles.textAction} onClick={select}>
+          <Button {...popup} variant="ghost" size="sm" className={styles.textAction} onClick={select}>
             <span className={styles.textActionLabel}>{label}</span>
           </Button>
         )}

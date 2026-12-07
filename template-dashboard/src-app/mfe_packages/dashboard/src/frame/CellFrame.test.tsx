@@ -601,6 +601,32 @@ describe('CellFrame', () => {
       expect([group.contains(badge), group.contains(larger)]).toEqual([true, true]);
     });
 
+    it('gives the host the button of an action, and says the button opens a menu and whether it is open only when the action asks', () => {
+      let button: HTMLButtonElement | null = null;
+      const menuAction = (open: boolean): CellAction => ({
+        id: 'more',
+        label: 'More',
+        icon: <svg />,
+        onSelect: () => undefined,
+        buttonRef: (element: HTMLButtonElement | null) => {
+          button = element;
+        },
+        menu: { open },
+      });
+      const rows: CellAction = { id: 'rows', label: 'Rows', onSelect: () => undefined };
+      const { rerender } = render(<CellFrame title="Orders" state="shown" actions={[menuAction(false), rows]} />);
+      const more = screen.getByRole('button', { name: 'More' });
+      expect(button).toBe(more);
+      expect(more.getAttribute('aria-haspopup')).toBe('menu');
+      expect(more.getAttribute('aria-expanded')).toBe('false');
+      const plain = screen.getByRole('button', { name: 'Rows' });
+      expect(plain.hasAttribute('aria-haspopup')).toBe(false);
+      expect(plain.hasAttribute('aria-expanded')).toBe(false);
+
+      rerender(<CellFrame title="Orders" state="shown" actions={[menuAction(true), rows]} />);
+      expect(screen.getByRole('button', { name: 'More' }).getAttribute('aria-expanded')).toBe('true');
+    });
+
     it.each([
       ['no actions', undefined],
       ['an empty list', []],

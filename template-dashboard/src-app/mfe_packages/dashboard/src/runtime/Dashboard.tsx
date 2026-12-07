@@ -79,8 +79,9 @@ export interface DashboardProps {
    * an action shows: with no check of `state` its actions show in every state. It is asked on each render, so it should
    * have no side effects. The list is checked: a value that is not a list, or a list that cannot be read, draws
    * nothing, and an item that cannot be read, without a string `id`, with an `id` already in the list, without a label
-   * that is a non-blank string, without an `onSelect` function, or with an `icon` that is neither an icon nor no icon
-   * (see `CellAction`) is skipped; each cell or larger view writes one console line for its problems, and again only
+   * that is a non-blank string, without an `onSelect` function, with an `icon` that is neither an icon nor no icon
+   * (see `CellAction`), with a `buttonRef` that is neither a function nor a ref object, or with a `menu` without a
+   * boolean `open` is skipped; each cell or larger view writes one console line for its problems, and again only
    * when they change. A `cellActions` that throws writes one such line, and its cell or larger view draws no host
    * action. An `onSelect` that throws, or returns a promise that rejects, writes one console line each time it runs;
    * the buttons stay, and an open larger view stays open. An icon whose component throws as it renders writes one
@@ -746,12 +747,14 @@ const targetStateOf = (state: SlotState): CellState => (state === 'placing' || s
 type ItemFields = Partial<Record<keyof CellAction, unknown>>;
 
 /** Why the frame skips one item of the host's list, from the copies of its fields, or nothing for an item it draws. */
-function skipReasonOf({ id, label, icon, onSelect }: ItemFields, ids: ReadonlySet<string>): string | undefined {
+function skipReasonOf({ id, label, icon, onSelect, buttonRef, menu }: ItemFields, ids: ReadonlySet<string>): string | undefined {
   if (typeof id !== 'string') return 'has no string id';
   if (ids.has(id)) return `repeats the id ${JSON.stringify(id)}`;
   if (typeof label !== 'string' || !label.trim()) return 'has no label';
   if (typeof onSelect !== 'function') return 'has no onSelect function';
   if (!isNoIcon(icon) && !isIcon(icon)) return 'has an icon that is not a string, a number, an element or a list of those';
+  if (buttonRef != null && typeof buttonRef !== 'function' && typeof buttonRef !== 'object') return 'has a buttonRef that is not a function or a ref object';
+  if (menu !== undefined && (menu === null || typeof menu !== 'object' || typeof (menu as { open?: unknown }).open !== 'boolean')) return 'has a menu without a boolean open';
   return undefined;
 }
 
@@ -785,15 +788,24 @@ function checkedActions(ask: () => unknown, where: string): { actions: CellActio
       const item: unknown = (given as readonly unknown[])[index];
       if (item === null || typeof item !== 'object') reason = 'is not an object';
       else {
-        const { id, label, icon: read, onSelect } = item as ItemFields;
+        const { id, label, icon: read, onSelect, buttonRef, menu: readMenu } = item as ItemFields;
         // A list of icon parts is copied too: the frame draws the parts that were checked.
         const icon: unknown = Array.isArray(read) ? [...(read as unknown[])] : read;
-        reason = skipReasonOf({ id, label, icon, onSelect }, ids);
+        // The menu's state is copied the same way: its `open` is read once.
+        const menu: unknown = readMenu !== null && typeof readMenu === 'object' ? { open: (readMenu as { open?: unknown }).open } : readMenu;
+        reason = skipReasonOf({ id, label, icon, onSelect, buttonRef, menu }, ids);
         if (!reason) {
           const select = onSelect as () => unknown;
           ids.add(id as string);
           // Called with the item as `this`, so an action written with method syntax sees it.
-          actions.push({ id: id as string, label: label as string, ...(isIcon(icon) ? { icon: icon as CellAction['icon'] } : {}), onSelect: () => void callHost('onSelect', () => Reflect.apply(select, item, [])) });
+          actions.push({
+            id: id as string,
+            label: label as string,
+            ...(isIcon(icon) ? { icon: icon as CellAction['icon'] } : {}),
+            ...(buttonRef != null ? { buttonRef: buttonRef as CellAction['buttonRef'] } : {}),
+            ...(menu !== undefined ? { menu: menu as CellAction['menu'] } : {}),
+            onSelect: () => void callHost('onSelect', () => Reflect.apply(select, item, [])),
+          });
         }
       }
     } catch {
