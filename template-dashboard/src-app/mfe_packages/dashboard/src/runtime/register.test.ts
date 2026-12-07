@@ -1619,12 +1619,14 @@ describe('the metric_card data type', () => {
     ['a value with its trend, reference and sparkline', { value: 3, previous_value: 2, reference_value: 4, sparkline: [1, null, 3] }],
     ['a null value', { value: null }],
     ['no value', {}],
+    ['sparkline labels', { value: 3, sparkline: [1, 2], sparkline_labels: ['Nov 2', 'Nov 3'] }],
   ])('takes %s', (_name, data) => {
     expect(problemOf(data)).toBeNull();
   });
 
   it.each([
     ['a string value', { value: '3' }, /\/value is not of type/],
+    ['a number sparkline label', { value: 3, sparkline: [1, 2], sparkline_labels: [1, 2] }, /\/sparkline_labels\/0 is not of type/],
     ['a field it does not declare', { value: 1, trend: 'up' }, /unevaluated property/i],
   ])('fails %s', (_name, data, reason) => {
     expect(problemOf(data)).toMatch(reason);

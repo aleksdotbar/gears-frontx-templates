@@ -54,6 +54,13 @@
                 ]
               }
             },
+            "sparkline_labels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Optional name of each sparkline point, such as its day, in the order of sparkline. With it, hovering the sparkline shows the name of the nearest point and its value formatted by value_format. A point without a name shows its value alone, and a gap shows nothing. Without it, the sparkline shows no tooltip."
+            },
             "reference_value": {
               "type": [
                 "number",
