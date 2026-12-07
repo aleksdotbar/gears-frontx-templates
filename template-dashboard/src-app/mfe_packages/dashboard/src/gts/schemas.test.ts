@@ -117,18 +117,30 @@ describe('bundle schemas (GTS 0.17 through gts-plugin 0.6)', () => {
     expect(cellFailuresOf(result.paths)).toEqual([]);
   });
 
-  it('accepts a widget with a description of 1 to 160 characters and rejects an empty or longer one', () => {
-    const widget = (description: string) => ({ id: widgetId(ID), title: 'Orders', description, render: {} });
+  it.each(['description', 'subtitle'])('accepts a widget with a %s of 1 to 160 characters and rejects an empty or longer one', (field) => {
+    const widget = (text: string) => ({ id: widgetId(ID), title: 'Orders', [field]: text, render: {} });
     expect(() => plugin().register(widget('x'.repeat(160)))).not.toThrow();
-    for (const description of ['', 'x'.repeat(161)]) {
+    for (const text of ['', 'x'.repeat(161)]) {
       let paths: string[] = [];
       try {
-        plugin().register(widget(description));
+        plugin().register(widget(text));
       } catch (error) {
         paths = instancePathsOf(error);
       }
-      expect(paths).toContain('/description');
+      expect(paths, `should reject a ${field} of ${text.length} characters`).toContain(`/${field}`);
     }
+  });
+
+  it('accepts a widget whose title_overflow is wrap or truncate and rejects any other value', () => {
+    const widget = (overflow: string) => ({ id: widgetId(ID), title: 'Orders', title_overflow: overflow, render: {} });
+    for (const overflow of ['wrap', 'truncate']) expect(() => plugin().register(widget(overflow)), `should accept: ${overflow}`).not.toThrow();
+    let paths: string[] = [];
+    try {
+      plugin().register(widget('clip'));
+    } catch (error) {
+      paths = instancePathsOf(error);
+    }
+    expect(paths).toContain('/title_overflow');
   });
 
   it('accepts an empty layout', () => {

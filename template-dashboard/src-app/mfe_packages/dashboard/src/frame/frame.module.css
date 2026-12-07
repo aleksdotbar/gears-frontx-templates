@@ -30,12 +30,17 @@
 }
 
 /* The description under the title (description_display line) stays on one line; the full text is in its title
-   attribute. */
+   attribute. A subtitle uses the same line, cut by the text inside it. */
 .descriptionLine {
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A title under title_overflow truncate gives up its width to the header column, so the text inside it is cut. */
+.titleLine {
+  min-inline-size: 0;
 }
 
 /* With a description badge or the host's actions the title keeps at least half of the header's width, and the group
@@ -144,8 +149,8 @@
   max-inline-size: 10rem;
 }
 
-/* The badge's text, cut with an ellipsis at the badge's width. A block on one line of its own, so the cut shows as a
-   wider content than box whatever the kit Badge sets. */
+/* The text of a badge or header line, cut with an ellipsis at its box's width. A block on one line of its own, so the
+   cut shows as a wider content than box whatever the kit Badge sets. */
 .descriptionText {
   display: block;
   min-inline-size: 0;
@@ -154,20 +159,35 @@
   white-space: nowrap;
 }
 
-/* A cut badge is a button that opens the whole text: it keeps the badge look (no border of the browser's button), with
-   the pointer of a control. */
+/* A cut badge or header line is a button that opens the whole text: it keeps its look (no border of the browser's
+   button), with the pointer of a control. */
 .descriptionButton {
   border: none;
   cursor: pointer;
 }
 
-/* The button drops the browser's button font and alignment, so its text measures as in the plain badge. Without
-   specificity: the kit Badge's own font size, weight and tracking still apply, and the badge's font comes from the
-   cell for whatever the kit leaves unset. */
+/* The button drops the browser's button font and alignment, so its text measures as in the plain badge or line.
+   Without specificity: the kit Badge's own font size, weight and tracking still apply, and the font comes from the
+   cell or the title for whatever the kit leaves unset. */
 :where(.descriptionButton) {
   font: inherit;
   letter-spacing: inherit;
   text-align: start;
+}
+
+/* A cut subtitle or title is a button as wide as its line, with the line's own look: no background, padding or
+   colour of the browser's button. */
+.lineButton {
+  display: block;
+  inline-size: 100%;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+
+/* The subtitle in the larger view: a line of its own, before the description. */
+.overlaySubtitle {
+  display: block;
 }
 
 /* The whole description in its popover wraps at the popover's width. */

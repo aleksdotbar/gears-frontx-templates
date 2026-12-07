@@ -44,6 +44,13 @@ export interface WidgetInstance {
   title?: string;
   /** A short text the frame shows under the title or in a badge, as the layout's `description_display` says; without it the header shows the title alone. */
   description?: string;
+  /**
+   * One line under the title, before the description line, and the cell's accessible description. A text the line
+   * cuts opens whole in a popover. In the larger view it is the dialog's description, shown whole.
+   */
+  subtitle?: string;
+  /** `truncate` keeps the title on one line, and a title the line cuts opens whole in a popover. `wrap` when absent. */
+  title_overflow?: TitleOverflow;
   render: Record<string, unknown>;
   /** Data widgets only. */
   value_format?: ValueFormat;
@@ -67,6 +74,9 @@ export interface DashboardCell {
 
 /** How the frame draws a widget's description: a line under the title, or a badge beside the cell's actions. */
 export type DescriptionDisplay = 'line' | 'badge';
+
+/** How the frame draws a title wider than its header: on more lines, or on one line cut with an ellipsis. */
+export type TitleOverflow = 'wrap' | 'truncate';
 
 /**
  * The kit Card size of every framed cell: `sm` draws the title at the body text size with the small card's spacing,

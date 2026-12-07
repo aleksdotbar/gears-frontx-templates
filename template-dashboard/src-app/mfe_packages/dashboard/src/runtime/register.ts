@@ -527,9 +527,9 @@ export function registerDashboard(types: TypeSystemPlugin, dashboard: Dashboard,
 
 /**
  * The reason a frameless cell (`frame: false`) fails, or nothing. It draws no header, so a widget title, a widget
- * description or a larger view there would be dropped without a word; it is drawn full width between the grid groups
- * at the height of its content, so any size but `large` and any height would be dropped the same way. Any other
- * `frame` value is left to the type.
+ * description, a widget subtitle or a larger view there would be dropped without a word; it is drawn full width
+ * between the grid groups at the height of its content, so any size but `large` and any height would be dropped the
+ * same way. Any other `frame` value is left to the type.
  */
 function framelessProblem(cell: unknown): string | undefined {
   if (!isObject(cell) || cell.frame !== false) return undefined;
@@ -537,6 +537,7 @@ function framelessProblem(cell: unknown): string | undefined {
   const named = [
     widget.title !== undefined && 'a widget title',
     widget.description !== undefined && 'a widget description',
+    widget.subtitle !== undefined && 'a widget subtitle',
     cell.larger_view !== undefined && 'a larger_view',
     cell.size !== 'large' && `the size ${String(cell.size)}`,
     cell.height !== undefined && `the height ${String(cell.height)}`,

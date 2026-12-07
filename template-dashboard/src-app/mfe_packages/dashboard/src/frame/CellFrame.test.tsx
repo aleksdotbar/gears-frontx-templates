@@ -6,6 +6,17 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { CellFrame, DEFAULT_FRAME_TEXTS, type CellAction, type CellState, type LargerView } from './CellFrame';
 
 describe('CellFrame', () => {
+  // jsdom lays nothing out: a cut text is a label whose content is wider than its box, and a node out of the page
+  // measures 0, as in a browser. The widths hold for the whole test and are restored after it, also when it fails.
+  const cutWidths = (cut: boolean) => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.isConnected ? (cut ? 300 : 80) : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.isConnected ? 80 : 0;
+    });
+  };
+
   it('announces the loader as a status and marks the cell busy', () => {
     const { container } = render(<CellFrame title="Orders" state="loading" />);
     expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
@@ -134,16 +145,6 @@ describe('CellFrame', () => {
   });
 
   describe('with descriptionDisplay badge', () => {
-    // jsdom lays nothing out: a cut text is a label whose content is wider than its box, and a node out of the page
-    // measures 0, as in a browser. The widths hold for the whole test and are restored after it, also when it fails.
-    const cutWidths = (cut: boolean) => {
-      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
-        return this.isConnected ? (cut ? 300 : 80) : 0;
-      });
-      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
-        return this.isConnected ? 80 : 0;
-      });
-    };
     afterEach(() => {
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
@@ -275,6 +276,77 @@ describe('CellFrame', () => {
       await user.hover(screen.getByRole('button', { name: line }));
       await act(() => vi.advanceTimersByTimeAsync(2000));
       expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  describe('the subtitle and a cut title', () => {
+    const SUBTITLE = 'Counts every person who pushed a commit or reviewed a pull request in the range';
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows the subtitle on the line under the title, before the description line, as the cell\'s accessible description', () => {
+      const { container, rerender } = render(<CellFrame title="Orders" subtitle={SUBTITLE} description="All time" state="shown" />);
+      const subtitle = screen.getByText(SUBTITLE);
+      expect(subtitle.closest('[data-cell-frame="card"]')).toBe(container.firstElementChild);
+      expect(subtitle.parentElement!.previousElementSibling?.textContent).toBe('Orders');
+      expect(subtitle.parentElement!.nextElementSibling?.textContent).toBe('All time');
+      expect(screen.getByRole('group', { name: 'Orders', description: SUBTITLE })).toBeTruthy();
+      rerender(<CellFrame title="Orders" description="All time" state="shown" />);
+      expect(screen.getByRole('group', { name: 'Orders' }).hasAttribute('aria-describedby')).toBe(false);
+    });
+
+    it('keeps a subtitle that fits plain text, with no button and no tab stop', () => {
+      cutWidths(false);
+      render(<CellFrame title="Orders" subtitle={SUBTITLE} state="shown" />);
+      expect(screen.queryByRole('button')).toBeNull();
+    });
+
+    it('makes a cut subtitle a button that opens the whole text, named by the cell title, and returns focus to it on Escape', async () => {
+      const user = userEvent.setup();
+      cutWidths(true);
+      render(<CellFrame title="Orders" subtitle={SUBTITLE} state="shown" />);
+      const button = screen.getByRole('button', { name: SUBTITLE });
+      expect(screen.getByRole('group', { name: 'Orders', description: SUBTITLE })).toBeTruthy();
+      await user.tab();
+      expect(document.activeElement).toBe(button);
+      await user.keyboard('{Enter}');
+      expect((await screen.findByRole('dialog', { name: 'Orders' })).textContent).toBe(SUBTITLE);
+      await user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await vi.waitFor(() => expect(document.activeElement).toBe(button));
+    });
+
+    it.each([
+      ['without titleOverflow', undefined, false],
+      ['with titleOverflow wrap', 'wrap' as const, false],
+      ['with titleOverflow truncate', 'truncate' as const, true],
+    ])('makes a cut title a button that opens the whole title only %s', async (_name, titleOverflow, opens) => {
+      const user = userEvent.setup();
+      const title = 'Active contributors across every repository of the organisation';
+      cutWidths(true);
+      render(<CellFrame title={title} titleOverflow={titleOverflow} state="shown" />);
+      expect(screen.getByRole('group', { name: title })).toBeTruthy();
+      const button = screen.queryByRole('button', { name: title });
+      expect(button !== null).toBe(opens);
+      if (!button) return;
+      await user.click(button);
+      expect((await screen.findByRole('dialog', { name: title })).textContent).toBe(title);
+    });
+
+    it('keeps a title that fits plain text under titleOverflow truncate', () => {
+      cutWidths(false);
+      render(<CellFrame title="Orders" titleOverflow="truncate" state="shown" />);
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.getByRole('group', { name: 'Orders' })).toBeTruthy();
+    });
+
+    it('shows the larger-view subtitle whole as the dialog\'s description, before the larger view\'s description', async () => {
+      const user = userEvent.setup();
+      render(<CellFrame title="Orders" state="shown" largerView={{ title: 'Orders by day', subtitle: SUBTITLE, description: 'All time', state: 'shown' }} />);
+      await user.click(screen.getByRole('button', { name: 'Open Orders larger' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Orders by day' });
+      const subtitle = within(dialog).getByText(SUBTITLE);
+      expect(subtitle.closest('[id]')!.id).toBe(dialog.getAttribute('aria-describedby'));
+      expect(subtitle.parentElement!.textContent).toBe(`${SUBTITLE}All time`);
     });
   });
 

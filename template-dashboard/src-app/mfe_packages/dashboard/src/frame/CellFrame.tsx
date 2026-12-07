@@ -1,4 +1,4 @@
-import { Component, isValidElement, useLayoutEffect, useReducer, useRef, useState, type ReactElement, type ReactNode, type Ref, type RefObject } from 'react';
+import { Component, isValidElement, useId, useLayoutEffect, useReducer, useRef, useState, type ReactElement, type ReactNode, type Ref, type RefObject } from 'react';
 import { ExpandIcon } from 'lucide-react';
 import {
   Badge,
@@ -25,7 +25,7 @@ import {
   TooltipTrigger,
 } from '@gears-frontx/ui-kit';
 
-import type { CardSize, CellFailureKind, DescriptionDisplay } from '../contract';
+import type { CardSize, CellFailureKind, DescriptionDisplay, TitleOverflow } from '../contract';
 import { escapeControls, firstLineOf } from '../runtime/register';
 import styles from './frame.module.css';
 
@@ -55,7 +55,7 @@ export interface FrameTexts {
    * that text alone, so the name never mixes two languages. A blank result gives the plain name.
    */
   retryNamed?: (title: string) => string;
-  /** The accessible name of a description badge's popover in a cell without a title. Optional; without it the default. */
+  /** The accessible name of a cut description's or subtitle's popover in a cell without a title. Optional; without it the default. */
   description?: string;
 }
 
@@ -369,6 +369,8 @@ export interface LargerView {
   title: string;
   /** The larger-view widget's own line under its title; without it the overlay header shows the title alone. */
   description?: string;
+  /** The larger-view widget's subtitle: the dialog's description, shown whole under the title and before the description. */
+  subtitle?: string;
   state: CellState;
   content?: ReactNode;
   /** Called when the overlay opens or closes; the root mounts the larger-view widget while it is open. */
@@ -385,12 +387,13 @@ export interface LargerView {
 }
 
 /**
- * The description as a badge, at most 10 rem wide. A text the badge cuts with an ellipsis makes the badge a button
- * that opens the whole text in a popover, by click, tap, Enter or Space, so the text is not left to a mouse tooltip;
- * Escape or a click outside closes it and focus returns to the badge. A text that fits stays a plain badge. The popover
- * is named by the cell title, or by `name` in a cell without one.
+ * A text on one line, cut with an ellipsis: the description in a badge at most 10 rem wide, or a header line (a
+ * subtitle, or a title under `title_overflow` truncate) at the line's width. A text the cut shortens makes the badge or
+ * the line a button that opens the whole text in a popover, by click, tap, Enter or Space, so the text is not left to a
+ * mouse tooltip; Escape or a click outside closes it and focus returns to the button. A text that fits stays plain. The
+ * popover is named by `name`.
  */
-function DescriptionBadge({ text, title, name, container }: { text: string; title?: string; name: string; container?: HTMLElement | ShadowRoot | null }) {
+function CutText({ text, name, container, badge = false }: { text: string; name: string; container?: HTMLElement | ShadowRoot | null; badge?: boolean }) {
   // The measured span is a new node when the badge turns into a button and back, so the effect follows the element.
   const [label, setLabel] = useState<HTMLSpanElement | null>(null);
   const [cut, setCut] = useState(false);
@@ -408,18 +411,22 @@ function DescriptionBadge({ text, title, name, container }: { text: string; titl
     </span>
   );
   if (!cut) {
+    if (!badge) return content;
     return (
       <Badge variant="secondary" className={styles.description}>
         {content}
       </Badge>
     );
   }
+  const trigger = badge ? (
+    <Badge variant="secondary" className={`${styles.description} ${styles.descriptionButton}`} render={<button type="button" />} />
+  ) : (
+    <button type="button" className={`${styles.descriptionButton} ${styles.lineButton}`} />
+  );
   return (
     <Popover>
-      <PopoverTrigger render={<Badge variant="secondary" className={`${styles.description} ${styles.descriptionButton}`} render={<button type="button" />} />}>
-        {content}
-      </PopoverTrigger>
-      <PopoverContent container={container ?? undefined} className={styles.descriptionPopover} aria-label={title?.trim() ? title : name}>
+      <PopoverTrigger render={trigger}>{content}</PopoverTrigger>
+      <PopoverContent container={container ?? undefined} className={styles.descriptionPopover} aria-label={name}>
         {text}
       </PopoverContent>
     </Popover>
@@ -428,13 +435,15 @@ function DescriptionBadge({ text, title, name, container }: { text: string; titl
 
 // @cpt-dod:cpt-frontx-dashboard-dod-dashboard-runtime-frame:p1
 /**
- * The frame the dashboard root draws around every cell whose `frame` is not false: the widget's title,
- * its optional description (a line under the title, or a badge beside the cell's actions), the loader, the
+ * The frame the dashboard root draws around every cell whose `frame` is not false: the widget's title, its optional
+ * subtitle, its optional description (a line under the title, or a badge beside the cell's actions), the loader, the
  * cannot-be-shown state, the host's actions and, only when the cell has a larger view, the button that opens it in an
  * overlay inside the root's container.
  */
 export function CellFrame({
   title,
+  titleOverflow = 'wrap',
+  subtitle,
   description,
   descriptionDisplay = 'line',
   cardSize = 'sm',
@@ -453,6 +462,10 @@ export function CellFrame({
   /** `false`: no card, header or larger-view button; the states and the widget sit straight in the grid cell. */
   frame?: boolean;
   title?: string;
+  /** `wrap` (the default): the title wraps onto more lines. `truncate`: one line, and a cut title opens whole in a popover. */
+  titleOverflow?: TitleOverflow;
+  /** One line under the title, before the description line, and the cell's accessible description; a cut one opens whole in a popover. */
+  subtitle?: string;
   /** A short text; without it the header shows the title alone. */
   description?: string;
   /**
@@ -463,13 +476,13 @@ export function CellFrame({
   /** `sm` (the default) or `default`; a frameless cell starts its content where the cards of that size start theirs. */
   cardSize?: CardSize;
   /**
-   * The element the cell header's tooltips and the description badge's popover mount in: the root passes its own
-   * container, or the host's `overlayContainer`. Without it they mount in the larger view's container, and without
-   * both in the document body, outside a shadow root and outside the root's theme scope, so a host that draws
-   * `CellFrame` itself passes `container` or `largerView.container`. The larger-view button's tooltip mounts in the
-   * larger view's container, or in this one without it. Everything inside the open larger view mounts where its overlay
-   * does, in the larger view's own container and never in this one, so a host that passes only `container` gets the
-   * overlay and its tooltips in the document body.
+   * The element the cell header's tooltips and popovers mount in: the root passes its own container, or the host's
+   * `overlayContainer`. Without it they mount in the larger view's container, and without both in the document body,
+   * outside a shadow root and outside the root's theme scope, so a host that draws `CellFrame` itself passes
+   * `container` or `largerView.container`. The larger-view button's tooltip mounts in the larger view's container, or
+   * in this one without it. Everything inside the open larger view mounts where its overlay does, in the larger view's
+   * own container and never in this one, so a host that passes only `container` gets the overlay and its tooltips in
+   * the document body.
    */
   container?: HTMLElement | ShadowRoot | null;
   state: CellState;
@@ -485,6 +498,7 @@ export function CellFrame({
   actions?: readonly CellAction[];
 }) {
   const focus = useRetryFocus(state, onRetry);
+  const subtitleId = useId();
   // Focus a host action that left takes to the card; inside the open larger view, to its close control. The dialog's
   // content is in state, not in a ref: the dialog can open on its own internal state, without a render of the frame,
   // and the state update its ref callback asks for is the one that puts the listeners on it.
@@ -518,6 +532,8 @@ export function CellFrame({
   const inHeader = container ?? largerView?.container;
   const forLargerButton = largerView?.container ?? container;
   const openName = largerView ? texts.openLarger(title ?? '') : '';
+  const cutTitle = titleOverflow === 'truncate';
+  const popoverName = title?.trim() ? title : texts.description?.trim() ? texts.description : DEFAULT_FRAME_TEXTS.description;
   const larger = largerView ? (
     <Dialog onOpenChange={(open) => largerView.onOpenChange?.(open)}>
       <Named name={openName} container={forLargerButton}>
@@ -526,7 +542,12 @@ export function CellFrame({
       <DialogContent ref={setOverlay} size="lg" container={largerView.container ?? undefined} closeLabel={texts.close} className={styles.overlay} aria-modal="true">
         <DialogHeader>
           <DialogTitle>{largerView.title}</DialogTitle>
-          {largerView.description ? <DialogDescription>{largerView.description}</DialogDescription> : null}
+          {largerView.subtitle || largerView.description ? (
+            <DialogDescription>
+              {largerView.subtitle ? <span className={styles.overlaySubtitle}>{largerView.subtitle}</span> : null}
+              {largerView.description}
+            </DialogDescription>
+          ) : null}
           {largerView.actions?.length ? (
             <div className={styles.overlayActions}>
               <GuardedActions actions={largerView.actions} container={largerView.container} />
@@ -552,10 +573,16 @@ export function CellFrame({
       size={cardSize}
       className={styles.cell}
       aria-busy={state === 'loading' || undefined}
+      aria-describedby={subtitle ? subtitleId : undefined}
     >
-      {title || description || largerView || hostActions ? (
+      {title || subtitle || description || largerView || hostActions ? (
         <CardHeader className={headerClass}>
-          {title ? <CardTitle>{title}</CardTitle> : null}
+          {title ? <CardTitle className={cutTitle ? styles.titleLine : undefined}>{cutTitle ? <CutText text={title} name={popoverName} container={inHeader} /> : title}</CardTitle> : null}
+          {subtitle ? (
+            <CardDescription id={subtitleId} className={styles.descriptionLine}>
+              <CutText text={subtitle} name={popoverName} container={inHeader} />
+            </CardDescription>
+          ) : null}
           {description && !badge ? (
             <CardDescription className={styles.descriptionLine} title={description}>
               {description}
@@ -563,7 +590,7 @@ export function CellFrame({
           ) : null}
           {withBadge || hostActions || larger ? (
             <CardAction className={hostActions ? `${styles.actions} ${styles.withHostActions}` : withBadge ? styles.actions : undefined}>
-              {withBadge ? <DescriptionBadge text={withBadge} title={title} name={texts.description?.trim() ? texts.description : DEFAULT_FRAME_TEXTS.description} container={inHeader} /> : null}
+              {withBadge ? <CutText badge text={withBadge} name={popoverName} container={inHeader} /> : null}
               {/* The larger view keeps one tree position with or without the host's actions, so an open one does not close when the list empties or fills. */}
               {hostActions || larger ? (
                 <span className={styles.buttons}>

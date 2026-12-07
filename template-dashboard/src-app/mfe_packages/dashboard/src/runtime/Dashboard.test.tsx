@@ -1913,6 +1913,26 @@ describe('variables from the host', () => {
     }, 15_000);
   });
 
+  it('draws the widget subtitle and title_overflow in the cell header, and the larger-view subtitle as the overlay description', async () => {
+    // jsdom lays nothing out: every connected text reads wider than its box, so each one-line text in the header is cut.
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.isConnected ? 300 : 0;
+    });
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    const larger = { ...CELLS[2].widget, id: CELLS[2].widget.id.replace(/[0-9a-f]{4}$/, 'c002'), title: 'Deploys', subtitle: 'Overlay line' };
+    const cell = { ...CELLS[2], larger_view: larger, widget: { ...CELLS[2].widget, title: 'Deploys', title_overflow: 'truncate', subtitle: 'Cell line' } };
+    const { host } = countingHost(fileOf(undefined, [cell]));
+    const { container } = render(<PeriodHost root={new DashboardRoot({ host, entries: entriesWithValues, origin: 'http://localhost' })} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+    await waitFor(() => expect(values(container)).toEqual(['value 30']), { timeout: 5000 });
+    expect(screen.getByRole('group', { name: 'Deploys', description: 'Cell line' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Deploys' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cell line' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Deploys larger' }));
+    expect(await screen.findByRole('dialog', { name: 'Deploys', description: 'Overlay line' })).toBeTruthy();
+  }, 15_000);
+
   describe('a frameless cell', () => {
     const markdown = (DEMO_SERVED_FILE.instances.find((instance) => instance.id === DEMO_DASHBOARD_ID) as { layout: { cells: { widget: { id: string } }[] } }).layout.cells.find((cell) =>
       cell.widget.id.includes('.markdown_card.'),
@@ -1943,6 +1963,7 @@ describe('variables from the host', () => {
     it.each([
       ['a widget title', { ...heading, widget: { ...heading.widget, title: 'Section' } }],
       ['a widget description', { ...heading, widget: { ...heading.widget, description: 'Line' } }],
+      ['a widget subtitle', { ...heading, widget: { ...heading.widget, subtitle: 'Line' } }],
       ['a larger_view', { ...heading, larger_view: { ...heading.widget, id: heading.widget.id.replace(/[0-9a-f]{4}$/, 'c001') } }],
     ])('fails the frameless cell that carries %s with its reason, without a card, and shows the rest', async (named, cell) => {
       const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);

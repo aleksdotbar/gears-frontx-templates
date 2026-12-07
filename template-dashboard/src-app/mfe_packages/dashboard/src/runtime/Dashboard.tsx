@@ -645,6 +645,8 @@ function Cell({
     <CellFrame
       frame={frame}
       title={cell.widget.title}
+      titleOverflow={cell.widget.title_overflow}
+      subtitle={cell.widget.subtitle}
       description={cell.widget.description}
       descriptionDisplay={layout.description_display}
       cardSize={layout.card_size}
@@ -659,6 +661,7 @@ function Cell({
           ? {
               title: largerTitle,
               description: larger.description,
+              subtitle: larger.subtitle,
               // The larger view draws its own states inside the overlay.
               state: 'shown',
               content: open ? (
