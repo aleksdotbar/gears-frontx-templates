@@ -294,10 +294,11 @@
                 "tick_labels": {
                   "enum": [
                     "auto",
-                    "every"
+                    "every",
+                    "all"
                   ],
                   "default": "auto",
-                  "description": "On a category axis both values label each category: a label longer than the room its tick has (the width of its slot on an upright chart, the category axis beside a horizontal chart, a third of the chart's height when turned) is cut with an ellipsis, and the full name shows on hover; only where a slot cannot hold even a few characters is every second, third and so on category labelled. On a value or time axis auto skips number labels that would collide, and every acts as auto. Without it, auto."
+                  "description": "On a category axis both values label each category: a label longer than the room its tick has (the width of its slot on an upright chart, the category axis beside a horizontal chart, a third of the chart's height when turned) is cut with an ellipsis, and the full name shows on hover; only where a slot cannot hold even a few characters is every second, third and so on category labelled. On a value or time axis auto skips number labels that would collide, and every acts as auto. all names every category of a horizontal chart: each category takes a tick line, or a value label and its gap when bars write values, so the chart is as tall as its categories need and scrolls in its cell; on a vertical chart all labels as every does. Without it, auto."
                 },
                 "tick_angle": {
                   "enum": [

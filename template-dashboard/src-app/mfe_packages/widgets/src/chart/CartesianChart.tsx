@@ -1075,8 +1075,13 @@ export function CartesianChart({
   const categoryWidth = Math.min(Math.ceil(longest * TICK_CHAR_WIDTH) + 12, Math.max(48, Math.round(width / 3))) + (render.x_axis?.label ? AXIS_TITLE : 0);
   // A value axis along a horizontal chart is as tall as its ticks, and its own title when it has one.
   const valueAxisHeight = (side: 'primary' | 'secondary') => 30 + ((side === 'primary' ? render.y_axis : render.y_axis_secondary)?.label ? AXIS_TITLE : 0);
+  const valueAxesHeight = valueAxisHeight('primary') + (secondary ? valueAxisHeight('secondary') : 0) + 8;
+  // `tick_labels: all` names every category of a horizontal chart: each takes a tick line, or a value label and its gap
+  // when bars write values, so the chart is as tall as its categories need and its cell scrolls.
+  const categoryRoom = barSlots > 0 && (render.value_labels ?? 'never') !== 'never' ? VALUE_LABEL_HEIGHT + VALUE_LABEL_GAP : TICK_TEXT_HEIGHT;
+  const namedHeight = horizontal && render.x_axis?.tick_labels === 'all' ? rows.length * categoryRoom + valueAxesHeight : 0;
   // A horizontal bar's thickness: its share of the plot's height.
-  const plotHeight = height - valueAxisHeight('primary') - (secondary ? valueAxisHeight('secondary') : 0) - 8;
+  const plotHeight = Math.max(height, namedHeight) - valueAxesHeight;
 
   // Category tick labels: each category is labelled, its label cut with an ellipsis to the room its tick has (the slot's
   // width on an upright chart, the category axis on a horizontal one, a third of the height when turned), with the full
@@ -1232,7 +1237,7 @@ export function CartesianChart({
   };
 
   return (
-    <div ref={measure} className={styles.fill} role="figure" aria-label={label}>
+    <div ref={measure} className={styles.fill} role="figure" aria-label={label} style={namedHeight > 0 ? { minBlockSize: namedHeight } : undefined}>
       <ChartShell
         drillDown={render.drill_down === true}
         pick={pick}

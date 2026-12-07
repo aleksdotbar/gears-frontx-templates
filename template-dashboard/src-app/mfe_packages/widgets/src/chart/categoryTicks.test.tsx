@@ -296,3 +296,32 @@ describe('cartesian_chart labels at the edges of a category axis', () => {
     expect(plotRightOf(TEAMS)).toBe(plotRightOf(['A', 'B', 'C']));
   });
 });
+
+describe('cartesian_chart tick_labels all', () => {
+  const NAMES = Array.from({ length: 40 }, (_, index) => `repo-${index + 1}`);
+  // Values none of the value axis ticks reads as, so the written values can be counted by their text.
+  const RUNS: CartesianData = { series: [{ name: 'Runs', points: NAMES.map((x, index) => ({ x, y: 1000 + index })) }] };
+  const valuesOf = (container: HTMLElement) => [...container.querySelectorAll('svg text')].filter((text) => /^1,0\d\d$/.test(text.textContent ?? ''));
+  const minHeightOf = (container: HTMLElement) => container.querySelector<HTMLElement>('[role="figure"]')!.style.minBlockSize;
+
+  it('names every category of a horizontal chart and writes every value, in a chart taller than its cell', () => {
+    const chart: CartesianRender = { orientation: 'horizontal', value_labels: 'always', series: [{ name: 'Runs', type: 'bar' }] };
+    const thinned = render(<CartesianChart payload={{ render: chart, data: RUNS }} />);
+    expect(ticksOf(thinned.container, 'y').length, 'without all the 320 px chart thins the names').toBeLessThan(NAMES.length);
+    thinned.unmount();
+
+    const { container } = render(<CartesianChart payload={{ render: { ...chart, x_axis: { tick_labels: 'all' } }, data: RUNS }} />);
+    expect(ticksOf(container, 'y')).toEqual(NAMES);
+    expect(valuesOf(container), 'every bar has its value').toHaveLength(NAMES.length);
+    // The chart asks for more height than its 320 px cell, which then scrolls.
+    expect(Number.parseFloat(minHeightOf(container))).toBeGreaterThan(320);
+  });
+
+  it('labels a vertical chart as without it, and sets no height of its own', () => {
+    const chart: CartesianRender = { series: [{ name: 'Runs', type: 'bar' }] };
+    const { container } = render(<CartesianChart payload={{ render: { ...chart, x_axis: { tick_labels: 'all' } }, data: RUNS }} />);
+    expect(minHeightOf(container)).toBe('');
+    const plain = render(<CartesianChart payload={{ render: chart, data: RUNS }} />);
+    expect(ticksOf(container, 'x')).toEqual(ticksOf(plain.container, 'x'));
+  });
+});
