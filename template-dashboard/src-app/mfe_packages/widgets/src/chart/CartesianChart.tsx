@@ -29,6 +29,8 @@ export const VALUE_TICK_GAP = 8;
 const VALUE_LABEL_HEIGHT = 12;
 const END_LABEL_HEIGHT = 12;
 const VALUE_LABEL_OFFSET = 4;
+// The least room between two value labels side by side, so neither touches the other.
+const VALUE_LABEL_GAP = 4;
 // The room an axis title takes beside its ticks: one micro text line with a gap.
 const AXIS_TITLE = 16;
 const DAY = 86_400_000;
@@ -1057,7 +1059,11 @@ export function CartesianChart({
   const share = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
 
   // Value labels: `auto` writes them when each bar is wide enough. Bars of one stack share a slot; Recharts gives the slots 80% of a category.
-  const barSlots = new Set(data.series.map((series, index) => (typeOf(series.name) === 'bar' ? (optionOf(series.name)?.stack_group ?? `s${index}`) : null)).filter(Boolean)).size;
+  const barSlotOf = data.series.map((series, index) => (typeOf(series.name) === 'bar' ? (optionOf(series.name)?.stack_group ?? `s${index}`) : null));
+  // The bar slots of a category in the order Recharts draws them side by side, and each bar series' place among them.
+  const barSlotOrder = [...new Set(barSlotOf)].filter((slot) => slot !== null);
+  const barSlots = barSlotOrder.length;
+  const barPlaceOf = barSlotOf.map((slot) => (slot === null ? -1 : barSlotOrder.indexOf(slot)));
   // A rotated label runs left of its tick: the first category's label can pass the y axis, so the chart keeps that room and the plot is narrower by it.
   // A turned label takes room along its own line, under the plot: at most a third of the chart's height, so a long
   // category name is cut rather than growing the axis. A level label's room is its tick's slot, set further down.
@@ -1103,6 +1109,22 @@ export function CartesianChart({
   const labels = render.value_labels ?? 'never';
   // A horizontal bar needs the height of its value's line, a vertical one the width of a value.
   const showValues = barSlots > 0 && (labels === 'always' || (labels === 'auto' && barWidth >= (horizontal ? VALUE_LABEL_HEIGHT + 2 : MIN_LABELLED_BAR)));
+  // Value labels thin out as the category ticks do, to every 2nd, 3rd... bar where a label would touch the next one,
+  // judged by the longest value. The bars stand in one sequence, the slots of each category side by side: two of them
+  // are at least a bar's width apart, or a category's when each category has one slot.
+  const valueKeyOf = (index: number) => (stackTotals && stackOf(index) !== undefined ? `t${index}` : `v${index}`);
+  const longestValue = rows.reduce(
+    (most, row) =>
+      data.series.reduce((longer, series, index) => {
+        const value = row[valueKeyOf(index)];
+        return typeOf(series.name) === 'bar' && typeof value === 'number' ? Math.max(longer, formatSeries(index)(value).length) : longer;
+      }, most),
+    0,
+  );
+  const valueRoom = (horizontal ? VALUE_LABEL_HEIGHT : longestValue * LABEL_CHAR_WIDTH) + VALUE_LABEL_GAP;
+  const barPitch = barSlots > 1 ? barWidth : slot;
+  const valueStep = barPitch > 0 ? Math.max(1, Math.ceil(valueRoom / barPitch)) : 1;
+  const writesValue = (row: number, index: number) => showValues && (row * barSlots + barPlaceOf[index]) % valueStep === 0;
 
   const categoryTick = (base: typeof TICK) => (props: TextProps & { payload?: { value?: string | number } }) => {
     const full = tickText(props.payload?.value ?? null);
@@ -1142,6 +1164,7 @@ export function CartesianChart({
       const stack = option?.stack_group === undefined ? undefined : `${axis}:${option.stack_group}`;
       const top = stack === undefined ? value : (totals.get(stack) ?? 0) + value;
       if (stack !== undefined) totals.set(stack, top);
+      if (!writesValue(rowIndex, index)) return [];
       if (stackTotals && stack !== undefined && typeof row[`t${index}`] !== 'number') return [];
       return [{ axis, value: top, below: value < 0 } as LabelledTop];
     });
@@ -1382,7 +1405,7 @@ export function CartesianChart({
                         {/* The label shows the delivered value, also where the bar stands at its share of a percent stack. */}
                         {showValues ? (
                           <LabelList
-                            dataKey={stackTotals && stackOf(index) !== undefined ? `t${index}` : `v${index}`}
+                            valueAccessor={(entry: { payload?: Row }, row: number) => (writesValue(row, index) ? entry.payload?.[valueKeyOf(index)] : undefined)}
                             position={horizontal ? 'right' : 'top'}
                             offset={4}
                             className={styles.valueLabel}

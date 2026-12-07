@@ -370,7 +370,7 @@
                 "never"
               ],
               "default": "never",
-              "description": "Values written at the end of the bars (above a bar that grows up, below one that grows down; a zero bar has none): always, never, or auto when every bar is wide enough for its value. Without it, never."
+              "description": "Values written at the end of the bars (above a bar that grows up, below one that grows down; a zero bar has none): always, never, or auto when every bar is wide enough for its value. Labels that would touch the next one thin out to every 2nd, 3rd... bar, the bars of a category side by side, so no two labels touch. Without it, never."
             },
             "stack_labels": {
               "enum": [
