@@ -95,11 +95,12 @@ function untilStopped<T>(stop: AbortSignal, reason: string, signal: AbortSignal,
 
 /**
  * What a cell shows; the root reports each change to the cell's frame. `placing`: the data is ready and the cell lays out the widget's container, still under its loader, before `render_widget` goes out.
+ * `reloading`, with the root option `keepDrawing` only: a drawn cell runs again, and its widget keeps its drawing until the new one.
  * `retry` is true on a cannot-be-shown state that came from a failed data request (`RequestFailed`): the frame offers a retry.
  * `failure` comes with each cannot-be-shown state, for the host's `onFailure`, except on a root disposed before the cell ran.
  */
 export type CellUpdate =
-  | { state: 'loading' | 'placing' | 'shown' | 'cannot-be-shown'; retry?: boolean; failure?: Extract<FailureReport, { scope: 'cell' }> }
+  | { state: 'loading' | 'reloading' | 'placing' | 'shown' | 'cannot-be-shown'; retry?: boolean; failure?: Extract<FailureReport, { scope: 'cell' }> }
   | { container: HTMLElement; placed: () => void };
 
 /**
@@ -148,6 +149,12 @@ export interface DashboardRootOptions {
    * `@gears-frontx/frontx-dashboard-widgets/testing`).
    */
   entries?: WidgetEntries;
+  /**
+   * A drawn cell that runs again for a new variable value keeps its drawing, dimmed and busy, in place of the loader
+   * until the new drawing. Off by default: the cell shows its loader. A cell whose widget a refresh changed mounts again
+   * and shows its loader either way.
+   */
+  keepDrawing?: boolean;
 }
 
 const MOUNT_TIMEOUT_MS = 30_000;
@@ -240,8 +247,9 @@ export class DashboardRoot {
   private readonly slots = new Map<string, Omit<MarkPick, 'mark' | 'answer'>>();
   /** The host answer each generated extension of a chart whose drill_down is host last drew, so a pick hands it over. */
   private readonly answers = new Map<string, unknown>();
+  private readonly keepDrawing: boolean;
 
-  constructor({ host, entries = {}, origin = globalThis.location?.origin ?? '', bundleOrigins = [origin] }: DashboardRootOptions) {
+  constructor({ host, entries = {}, origin = globalThis.location?.origin ?? '', bundleOrigins = [origin], keepDrawing = false }: DashboardRootOptions) {
     // Every request of the root goes through this host, so `dispose` ends them all.
     const disposal = this.disposal.signal;
     this.host = {
@@ -249,6 +257,7 @@ export class DashboardRoot {
       request: (request, signal) => untilStopped(disposal, DISPOSED, signal, (both) => host.request(request, both)),
     };
     this.origin = origin;
+    this.keepDrawing = keepDrawing;
     this.types = new GtsPlugin({ isolated: true });
     this.bundleIds = registerBundle(this.types);
     try {
@@ -725,6 +734,8 @@ export class DashboardRoot {
     let requestFailed = false;
     /** The held shared answer the newest run awaits; a new run clears it. */
     let awaited: Promise<unknown> | undefined;
+    /** Set while the widget shows the drawing of a `render_widget`; a failure clears it. */
+    let drawn = false;
     let current = values;
     let extensionId: string | undefined;
     const registry = this.registry;
@@ -739,6 +750,7 @@ export class DashboardRoot {
     // Without a kind (a cell on a disposed root) the state carries no failure for the host: the dispose is its own.
     const fail = (problem: string, kind?: CellFailureKind) => {
       if (!deliver) ended = true;
+      drawn = false;
       if (!live || (this.disposed && !disposedAtStart)) return;
       const message = escapeControls(`dashboard ${dashboardId}, widget ${widget.id} (${typeId}), ${role}: ${problem}`);
       console.error(`[dashboard] ${message}`);
@@ -840,7 +852,11 @@ export class DashboardRoot {
         token += 1;
         fail(problem, 'render_widget');
       };
-      deliver = (data, run) => this.deliverCell({ id, widget, role, binding, dataType, render, registry, data, isCurrent: () => live && run === token && !this.disposed, fail, fellBack, update });
+      const delivered = (change: CellUpdate) => {
+        if ('state' in change && change.state === 'shown') drawn = true;
+        update(change);
+      };
+      deliver = (data, run) => this.deliverCell({ id, widget, role, binding, dataType, render, registry, data, isCurrent: () => live && run === token && !this.disposed, fail, fellBack, update: delivered });
       // A re-run during the mount replaced `latest`: the newest run delivers.
       await deliver(latest!.data, latest!.run);
     };
@@ -884,7 +900,7 @@ export class DashboardRoot {
         // whose binding has not started yet starts it with `current`.
         if (!live || ended || !sendsRequest(binding) || latest === undefined) return;
         latest = start(next);
-        update({ state: 'loading' });
+        update({ state: this.keepDrawing && drawn ? 'reloading' : 'loading' });
         if (deliver) void deliver(latest.data, latest.run);
       },
       ended: () => ended,

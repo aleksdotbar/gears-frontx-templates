@@ -2048,6 +2048,31 @@ describe('variables from the host', () => {
     }, 15_000);
   });
 
+  describe('a drawn cell that runs again for a new value', () => {
+    it.each([
+      ['keeps its drawing, busy, in place of the loader under keepDrawing', true],
+      ['shows its loader by default', false],
+    ])('%s until the new drawing', async (_case, keepDrawing) => {
+      const { host, received } = countingHost(fileOf(undefined, [CELLS[2]]), { 'period=7d': 300 });
+      const { container } = render(<PeriodHost root={new DashboardRoot({ host, entries: entriesWithValues, origin: 'http://localhost', keepDrawing })} dashboardId={VARIABLES_ID} theme="light" language="en" />);
+      await waitFor(() => expect(values(container)).toEqual(['value 30']), { timeout: 5000 });
+      fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+      await received('/api/demo/repos/activity?period=7d');
+      // The answer for the new value is still on its way.
+      if (keepDrawing) {
+        expect(values(container)).toEqual(['value 30']);
+        expect(screen.queryByRole('status')).toBeNull();
+        expect(container.querySelectorAll('[aria-busy="true"]')).toHaveLength(1);
+      } else {
+        expect(values(container)).toEqual([]);
+        expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
+      }
+      await waitFor(() => expect(values(container)).toEqual(['value 7']), { timeout: 5000 });
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+    }, 15_000);
+  });
+
   /** A host page whose file follows the period: a switch refreshes the root in a layout effect, in the commit that passes the new value. */
   function RefreshingPeriodHost({ root }: { root: DashboardRoot }) {
     const [period, setPeriod] = useState('30d');
