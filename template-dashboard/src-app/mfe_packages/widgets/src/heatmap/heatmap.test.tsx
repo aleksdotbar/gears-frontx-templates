@@ -418,6 +418,14 @@ describe('heatmap in calendar mode', () => {
     expect(weekdayLabels(container)).toEqual([['2', ''], ['3', 'Mon'], ['4', ''], ['5', 'Wed'], ['6', ''], ['7', 'Fri'], ['8', '']]);
   });
 
+  it.each([
+    ['monday', ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']],
+    ['sunday', ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']],
+  ] as const)('names all seven weekdays from %s with weekday_labels all', (weekStart, names) => {
+    const { container } = render(<Heatmap payload={{ render: { mode: 'calendar', week_start: weekStart, weekday_labels: 'all' }, data: DAYS }} label="Daily" />);
+    expect(weekdayLabels(container)).toEqual(names.map((name, line) => [String(line + 2), name]));
+  });
+
   it('labels each month over its first week, as wide as the weeks up to the next month', () => {
     // From Monday 2026-06-01 to Friday 2026-08-14: June, July and August each get their label.
     const rows = Array.from({ length: 75 }, (_, index) => ({ x: new Date(Date.UTC(2026, 5, 1 + index)).toISOString().slice(0, 10), value: index }));

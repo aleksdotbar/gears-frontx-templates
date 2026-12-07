@@ -258,6 +258,8 @@ export interface HeatmapRender {
   mode?: 'matrix' | 'calendar';
   /** Calendar mode only: the weekday each week column starts on; Monday when absent. */
   week_start?: 'monday' | 'sunday';
+  /** Calendar mode only: `alternate` (when absent) names every second weekday beside the rows, `all` names all seven. */
+  weekday_labels?: 'alternate' | 'all';
   /** Tiles open the data view with the picked row expanded, and a button opens the whole data view; `host` sends the picked mark to the host instead (`PickedMark`). */
   drill_down?: boolean | 'host';
   /** With `drill_down`, whether a tile whose value is null opens it too; false keeps such a tile an image. True when absent. */
