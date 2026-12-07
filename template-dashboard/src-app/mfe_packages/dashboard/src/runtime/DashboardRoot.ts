@@ -228,7 +228,7 @@ export class DashboardRoot {
   /** The listeners `subscribe` added; each is called after a refresh read new definitions. */
   private readonly listeners = new Set<() => void>();
   private refreshed = 0;
-  /** The newest `refresh` call, its token and the controller of its file request. */
+  /** The newest `refresh` call until it settles, its token and the controller of its file request. */
   private refreshing?: { token: number; done: Promise<RefreshOutcome>; controller: AbortController };
   private refreshes = 0;
   /** The last outcome given for each dashboard id, with a key of its content: a load of the same content gives it again. */
@@ -285,6 +285,11 @@ export class DashboardRoot {
     return this.disposal.signal.aborted;
   }
 
+  /** The `refresh` call that has not settled yet, if any: a view holds a variable re-run until it settles. */
+  get refreshInFlight(): Promise<RefreshOutcome> | undefined {
+    return this.refreshing?.done;
+  }
+
   /** How many times `refresh` read new definitions: a view loads its dashboard again when it changes. */
   get version(): number {
     return this.refreshed;
@@ -335,6 +340,9 @@ export class DashboardRoot {
     const token = (this.refreshes += 1);
     const done = this.refreshOnce(token, controller.signal);
     this.refreshing = { token, done, controller };
+    void done.then(() => {
+      if (this.refreshing?.done === done) this.refreshing = undefined;
+    });
     return done;
   }
 

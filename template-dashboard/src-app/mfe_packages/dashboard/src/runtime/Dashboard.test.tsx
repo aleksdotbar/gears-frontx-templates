@@ -1,4 +1,4 @@
-import { StrictMode, useState } from 'react';
+import { StrictMode, useLayoutEffect, useState } from 'react';
 import { renderToString } from 'react-dom/server';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ActionHandler, MfeHandlerMF, type ChildMfeBridge, type MfeEntryLifecycle } from '@gears-frontx/mfes';
@@ -2047,6 +2047,58 @@ describe('variables from the host', () => {
       expect(loaders.frames.some((frame) => named(frame) === 'Fetched')).toBe(true);
     }, 15_000);
   });
+
+  /** A host page whose file follows the period: a switch refreshes the root in a layout effect, in the commit that passes the new value. */
+  function RefreshingPeriodHost({ root }: { root: DashboardRoot }) {
+    const [period, setPeriod] = useState('30d');
+    useLayoutEffect(() => {
+      if (period !== '30d') void root.refresh();
+    }, [root, period]);
+    return (
+      <>
+        <button type="button" onClick={() => setPeriod('7d')}>
+          Last 7 days
+        </button>
+        <Dashboard root={root} dashboardId={VARIABLES_ID} theme="light" language="en" variables={{ period }} />
+      </>
+    );
+  }
+
+  it('runs each cell once with the new value when a variable switch and a refresh land in one commit, a changed cell with its new widget', async () => {
+    const onPeriod = (suffix: string, path: string) => cellOf(suffix, { request: { method: 'GET', path, variables: { period: 'period' } }, transform: "{'value': response.value}" });
+    const same = onPeriod('b008', '/api/demo/repos/same');
+    let file = fileOf(undefined, [same, onPeriod('b009', '/api/demo/repos/before')]);
+    const counting = countingHost(file);
+    const root = new DashboardRoot({ host: { ...counting.host, loadFile: () => Promise.resolve(file) }, entries: entriesWithValues, origin: 'http://localhost' });
+    const view = render(<RefreshingPeriodHost root={root} />);
+    await waitFor(() => expect(values(view.container)).toEqual(['value 30', 'value 30']), { timeout: 5000 });
+    counting.sent.length = 0;
+    file = fileOf(undefined, [same, onPeriod('b009', '/api/demo/repos/after')]);
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    await waitFor(() => expect(values(view.container)).toEqual(['value 7', 'value 7']), { timeout: 5000 });
+    await settle();
+    expect([...counting.sent].sort()).toEqual(['/api/demo/repos/after?period=7d', '/api/demo/repos/same?period=7d']);
+    view.unmount();
+  }, 20_000);
+
+  it('runs each cell once with the new value after a refresh that fails in the commit of a variable switch', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const onPeriod = (suffix: string, path: string) => cellOf(suffix, { request: { method: 'GET', path, variables: { period: 'period' } }, transform: "{'value': response.value}" });
+    const file = fileOf(undefined, [onPeriod('b008', '/api/demo/repos/first'), onPeriod('b009', '/api/demo/repos/second')]);
+    const counting = countingHost(file);
+    let reads = 0;
+    const loadFile = () => ((reads += 1), reads === 1 ? Promise.resolve(file) : Promise.reject(new Error('503')));
+    const root = new DashboardRoot({ host: { ...counting.host, loadFile }, entries: entriesWithValues, origin: 'http://localhost' });
+    const view = render(<RefreshingPeriodHost root={root} />);
+    await waitFor(() => expect(values(view.container)).toEqual(['value 30', 'value 30']), { timeout: 5000 });
+    counting.sent.length = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    await waitFor(() => expect(values(view.container)).toEqual(['value 7', 'value 7']), { timeout: 5000 });
+    await settle();
+    expect(reads).toBe(2);
+    expect([...counting.sent].sort()).toEqual(['/api/demo/repos/first?period=7d', '/api/demo/repos/second?period=7d']);
+    view.unmount();
+  }, 20_000);
 
   it('sends no request for the data of a widget type outside data_widget, and renders it without data', async () => {
     const WIDGET_BASE = 'gts.frontx.dashboard.widget.widget.v1~';

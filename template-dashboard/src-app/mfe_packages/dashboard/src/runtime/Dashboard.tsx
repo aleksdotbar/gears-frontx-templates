@@ -33,7 +33,9 @@ export interface DashboardProps {
   /**
    * The variable values the requests take, by variable name, owned by the host (for example its own period control
    * or the product's URL). A request that names a variable missing here, or whose value is not a string, a finite
-   * number or a boolean, fails its cell. A change of a value re-runs only the cells whose request names it.
+   * number or a boolean, fails its cell. A change of a value re-runs only the cells whose request names it. A change
+   * made while a `refresh` of the root runs waits until the view shows the refreshed definitions, so a cell the refresh
+   * changes runs once, with its new widget.
    */
   variables?: VariableValues;
   /**
@@ -163,7 +165,8 @@ export function Dashboard({ root, dashboardId, theme, language, texts, variables
       }),
     [root],
   );
-  const [outcome, setOutcome] = useState<{ id: string; outcome: LoadOutcome }>();
+  // `version`: the root's version the load read; while the root is past it, a cell holds a variable re-run.
+  const [outcome, setOutcome] = useState<{ id: string; outcome: LoadOutcome; version: number }>();
   const [container, setContainer] = useState<HTMLElement | null>(null);
   const previous = useRef<string | undefined>(undefined);
   // The dashboard whose outcome the state keeps and shows: the dedupe of a dashboard's own failures forgets it when
@@ -268,7 +271,7 @@ export function Dashboard({ root, dashboardId, theme, language, texts, variables
           if (shownId.current !== undefined) reportedLayouts.delete(shownId.current);
         }
         shownId.current = dashboardId;
-        setOutcome({ id: dashboardId, outcome: result });
+        setOutcome({ id: dashboardId, outcome: result, version });
       });
     // A new dashboard id unregisters the generated extensions of the one before; leaving keeps them for a return.
     if (previous.current !== undefined && previous.current !== dashboardId) void root.release(previous.current);
@@ -280,7 +283,8 @@ export function Dashboard({ root, dashboardId, theme, language, texts, variables
     };
   }, [root, dashboardId, version]);
 
-  const loaded = outcome?.id === dashboardId ? outcome.outcome : undefined;
+  const shown = outcome?.id === dashboardId ? outcome : undefined;
+  const loaded = shown?.outcome;
   // The cells of a new load took their place in this commit, and the ones it dropped have left: their extensions go.
   useEffect(() => {
     if (loaded?.ok) void root.prune(dashboardId, loaded.dashboard);
@@ -312,12 +316,13 @@ export function Dashboard({ root, dashboardId, theme, language, texts, variables
   return (
     <div data-theme={kitScopeOf(theme)} lang={intlLocaleOf(language)} ref={setContainer} style={{ display: 'contents' }}>
       <div ref={(element) => root.attach(element)} style={HIDDEN} />
-      {loaded?.ok ? (
+      {shown?.outcome.ok ? (
         <LoadedDashboard
           key={dashboardId}
           root={root}
           dashboardId={dashboardId}
-          loaded={loaded}
+          loaded={shown.outcome}
+          shownVersion={shown.version}
           texts={texts?.dashboard}
           frameTexts={frameTexts}
           container={overlayContainer ?? container}
@@ -338,6 +343,7 @@ function LoadedDashboard({
   root,
   dashboardId,
   loaded,
+  shownVersion,
   texts,
   frameTexts,
   container,
@@ -350,6 +356,7 @@ function LoadedDashboard({
   root: DashboardRoot;
   dashboardId: string;
   loaded: Extract<LoadOutcome, { ok: true }>;
+  shownVersion: number;
   texts?: DashboardTexts;
   frameTexts: FrameTexts;
   container: HTMLElement | null;
@@ -417,7 +424,7 @@ function LoadedDashboard({
       onLayoutFailure={layoutFailed}
       texts={texts ?? DEFAULT_DASHBOARD_TEXTS}
       renderCell={(cell, index) => (
-        <Cell root={root} dashboardId={dashboardId} cell={cell} index={index} failed={loaded.failed} shared={shared} values={current} texts={frameTexts} container={container} runs={runs} retry={retry} layout={loaded.dashboard.layout} report={report} forgetReport={forgetReport} cellActions={cellActions} />
+        <Cell root={root} dashboardId={dashboardId} shownVersion={shownVersion} cell={cell} index={index} failed={loaded.failed} shared={shared} values={current} texts={frameTexts} container={container} runs={runs} retry={retry} layout={loaded.dashboard.layout} report={report} forgetReport={forgetReport} cellActions={cellActions} />
       )}
     />
   );
@@ -471,11 +478,18 @@ function useWidget(
   failure: string | undefined,
   shared: SharedRequests,
   values: VariableValues,
+  shownVersion: number,
   runs: Map<string, CellRun>,
   report: Report,
   forgetReport: ForgetReport,
 ) {
   const binding = useMemo(() => root.bindingOf(widget, failure), [root, widget, failure]);
+  // Only a change of a variable this widget's request names re-runs it: the values of those variables are its key.
+  const dependsOn = binding ? variablesOfBinding(binding, shared) : [];
+  const dependencyKey = keyOfValues(values, dependsOn);
+  // The key the cell last ran with: StrictMode runs the effects twice on mount, and the second run, with the same key,
+  // must not re-run the cell. The root's own `latest` check covers a re-run the first show has not started yet.
+  const ranWith = useRef(dependencyKey);
   // The first state the root reports, so a cell that sends no request never draws the loader, not even for one frame.
   const [state, setState] = useState<CellState | 'placing'>(() => (sendsRequest(binding) ? 'loading' : 'shown'));
   // True while the cannot-be-shown state came from a failed data request: the frame then offers a retry.
@@ -488,6 +502,8 @@ function useWidget(
   const latest = useRef(values);
   latest.current = values;
   useEffect(() => {
+    // A new run takes the current values: a variable change in the same commit has nothing left to re-run.
+    ranWith.current = dependencyKey;
     const cell = root.runCell({
       dashboardId,
       widget,
@@ -529,17 +545,23 @@ function useWidget(
   useEffect(() => {
     if (state === 'cannot-be-shown' && shownFailure) report(shownFailure);
   }, [state, shownFailure, report]);
-  // Only a change of a variable this widget's request names re-runs it: the values of those variables are its key.
-  const dependsOn = binding ? variablesOfBinding(binding, shared) : [];
-  const dependencyKey = keyOfValues(values, dependsOn);
-  // The key the cell last ran with: StrictMode runs this effect twice on mount, and the second run, with the same key,
-  // must not re-run the cell. The root's own `latest` check covers a re-run the first show has not started yet.
-  const ranWith = useRef(dependencyKey);
+  // A refresh still running, or one whose definitions this view has not shown yet, may change this widget: the re-run
+  // waits for both, so a cell the refresh changes runs once, with its new widget and the current values.
   useEffect(() => {
-    if (ranWith.current === dependencyKey) return;
-    ranWith.current = dependencyKey;
-    run.current?.rerun(latest.current);
-  }, [dependencyKey]);
+    let live = true;
+    const rerun = () => {
+      if (!live || ranWith.current === dependencyKey) return;
+      const refreshing = root.refreshInFlight;
+      if (refreshing) return void refreshing.then(rerun);
+      if (shownVersion !== root.version) return;
+      ranWith.current = dependencyKey;
+      run.current?.rerun(latest.current);
+    };
+    rerun();
+    return () => {
+      live = false;
+    };
+  }, [root, dependencyKey, shownVersion]);
   // The domain mounts the container under its own hidden root; the cell takes it once it shows.
   useEffect(() => {
     const target = slot.current;
@@ -563,6 +585,7 @@ function useWidget(
 function Cell({
   root,
   dashboardId,
+  shownVersion,
   cell,
   index,
   failed,
@@ -579,6 +602,7 @@ function Cell({
 }: {
   root: DashboardRoot;
   dashboardId: string;
+  shownVersion: number;
   cell: DashboardCell;
   /** The dashboard layout's frame choices, the same for every cell. */
   layout: Pick<DashboardLayout, 'description_display' | 'card_size'>;
@@ -594,7 +618,7 @@ function Cell({
   forgetReport: ForgetReport;
   cellActions: DashboardProps['cellActions'];
 }) {
-  const { state, slot, retryable, loader } = useWidget(root, dashboardId, cell.widget, 'cell', failed.get(slotOf(index, 'cell')), shared, values, runs, report, forgetReport);
+  const { state, slot, retryable, loader } = useWidget(root, dashboardId, cell.widget, 'cell', failed.get(slotOf(index, 'cell')), shared, values, shownVersion, runs, report, forgetReport);
   const [open, setOpen] = useState(false);
   // What the open larger view shows, for the host's actions on it.
   const [largerState, setLargerState] = useState<CellState>('loading');
@@ -632,6 +656,7 @@ function Cell({
                 <LargerView
                   root={root}
                   dashboardId={dashboardId}
+                  shownVersion={shownVersion}
                   widget={larger}
                   title={largerTitle}
                   failure={failed.get(slotOf(index, 'larger_view'))}
@@ -660,6 +685,7 @@ function Cell({
 function LargerView({
   root,
   dashboardId,
+  shownVersion,
   widget,
   title,
   failure,
@@ -674,6 +700,7 @@ function LargerView({
 }: {
   root: DashboardRoot;
   dashboardId: string;
+  shownVersion: number;
   widget: WidgetInstance;
   /** The overlay's title, for the retry button's name. */
   title: string;
@@ -688,7 +715,7 @@ function LargerView({
   /** Told what the larger view shows, for the host's actions on it. */
   onState: (state: CellState) => void;
 }) {
-  const { state, slot, retryable, loader } = useWidget(root, dashboardId, widget, 'larger_view', failure, shared, values, runs, report, forgetReport);
+  const { state, slot, retryable, loader } = useWidget(root, dashboardId, widget, 'larger_view', failure, shared, values, shownVersion, runs, report, forgetReport);
   const shown = state === 'placing' ? 'shown' : state;
   const asked = targetStateOf(state);
   // A layout effect, so the relay lands before paint: the header's actions must not describe a body that is no longer displayed.
