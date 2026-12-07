@@ -1,11 +1,12 @@
 import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Area, AreaChart } from 'recharts';
-import { Badge, ChartContainer, ChartTooltip, ChartTooltipContent, Text, VisuallyHidden, type ChartConfig } from '@gears-frontx/ui-kit';
+import { Badge, ChartContainer, ChartTooltip, Text, VisuallyHidden, type ChartConfig } from '@gears-frontx/ui-kit';
 import { MinusIcon, TrendingDownIcon, TrendingUpIcon } from 'lucide-react';
 import type { RenderWidgetPayload, ValueFormat } from '@gears-frontx/frontx-dashboard-root/contract';
 
 import { formatPoints, formatValue, nonFiniteProblemOf, relativeChangeOf } from '../format';
 import { isLaidOut, useElementSize } from '../chart/size';
+import { PlotTooltipContent } from '../chart/tooltip';
 import { SafeLink } from '../links';
 import { DEFAULT_WIDGET_TEXTS, emptyTextOf, WidgetCannotBeShown, WidgetEmpty, type WidgetTexts } from '../states';
 import type { MetricCardData, MetricCardRender } from '../types';
@@ -320,7 +321,7 @@ export function MetricCard({
             {labels ? (
               <ChartTooltip
                 content={(props) => (
-                  <ChartTooltipContent
+                  <PlotTooltipContent
                     {...props}
                     // A gap has no value, so it shows no tooltip.
                     payload={props.payload?.filter((item) => typeof item.value === 'number')}
