@@ -25,7 +25,7 @@ import {
   TooltipTrigger,
 } from '@gears-frontx/ui-kit';
 
-import type { CardSize, DescriptionDisplay } from '../contract';
+import type { CardSize, CellFailureKind, DescriptionDisplay } from '../contract';
 import { escapeControls, firstLineOf } from '../runtime/register';
 import styles from './frame.module.css';
 
@@ -36,6 +36,12 @@ export type CellState = 'loading' | 'shown' | 'cannot-be-shown';
 export interface FrameTexts {
   loading: string;
   cannotBeShown: string;
+  /**
+   * The text a cell or a larger view shows in place of `cannotBeShown` for a failure of one kind, the kind of the
+   * `onFailure` report, such as `request`. Optional, and so is each kind; a kind without a text, or with a blank one,
+   * shows `cannotBeShown`.
+   */
+  cannotBeShownFor?: Partial<Record<CellFailureKind, string>>;
   openLarger: (title: string) => string;
   close: string;
   /**
@@ -56,12 +62,19 @@ export interface FrameTexts {
 export const DEFAULT_FRAME_TEXTS: Required<FrameTexts> = {
   loading: 'Loading',
   cannotBeShown: 'This widget cannot be shown',
+  cannotBeShownFor: {},
   openLarger: (title) => (title ? `Open ${title} larger` : 'Open larger view'),
   close: 'Close',
   retry: 'Try again',
   retryNamed: (title) => (title ? `Try again to load ${title}` : 'Try again'),
   description: 'Description',
 };
+
+/** The cannot-be-shown text of a failure of this kind: the kind's own text when the host gives one, else the plain one. */
+function cannotBeShownText(texts: FrameTexts, failure: CellFailureKind | undefined) {
+  const own = failure === undefined ? undefined : texts.cannotBeShownFor?.[failure];
+  return own?.trim() ? own : texts.cannotBeShown;
+}
 
 /** The retry button's visible text and accessible name in a cell with this title (empty for none). */
 export function retryTexts(texts: FrameTexts, title: string) {
@@ -204,6 +217,7 @@ function useUnmountedFocus(anchor: FocusAnchor, to?: (wrapper: HTMLElement) => H
  */
 export function StateBody({
   state,
+  failure,
   texts,
   children,
   onRetry,
@@ -211,6 +225,8 @@ export function StateBody({
   retryRef,
 }: {
   state: CellState;
+  /** The kind of the failure in the cannot-be-shown state, which picks its text from `texts.cannotBeShownFor`. */
+  failure?: CellFailureKind;
   texts: FrameTexts;
   children?: ReactNode;
   onRetry?: () => void;
@@ -229,7 +245,7 @@ export function StateBody({
   if (state === 'cannot-be-shown') {
     const text = (
       <Text tone="muted" render={<p />} className={styles.cannot}>
-        {texts.cannotBeShown}
+        {cannotBeShownText(texts, failure)}
       </Text>
     );
     if (!onRetry) return text;
@@ -419,6 +435,7 @@ export function CellFrame({
   cardSize = 'sm',
   container,
   state,
+  failure,
   children,
   largerView,
   texts = DEFAULT_FRAME_TEXTS,
@@ -451,6 +468,8 @@ export function CellFrame({
    */
   container?: HTMLElement | ShadowRoot | null;
   state: CellState;
+  /** The kind of the failure in the cannot-be-shown state, which picks its text from `texts.cannotBeShownFor`. */
+  failure?: CellFailureKind;
   children?: ReactNode;
   largerView?: LargerView;
   texts?: FrameTexts;
@@ -476,7 +495,7 @@ export function CellFrame({
   if (!frame) {
     return (
       <div ref={focus.wrapper} tabIndex={-1} data-cell-frame="none" className={[styles.frameless, cardSize === 'default' && styles.framelessDefault].filter(Boolean).join(' ')} aria-busy={state === 'loading' || undefined}>
-        <StateBody state={state} texts={texts} onRetry={focus.retry} retryRef={focus.button}>
+        <StateBody state={state} failure={failure} texts={texts} onRetry={focus.retry} retryRef={focus.button}>
           {children}
         </StateBody>
       </div>
@@ -552,7 +571,7 @@ export function CellFrame({
         </CardHeader>
       ) : null}
       <CardContent className={styles.body}>
-        <StateBody state={state} texts={texts} onRetry={focus.retry} title={title} retryRef={focus.button}>
+        <StateBody state={state} failure={failure} texts={texts} onRetry={focus.retry} title={title} retryRef={focus.button}>
           {children}
         </StateBody>
       </CardContent>

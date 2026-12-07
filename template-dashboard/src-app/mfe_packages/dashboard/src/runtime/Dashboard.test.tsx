@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { ActionHandler, MfeHandlerMF, type ChildMfeBridge, type MfeEntryLifecycle } from '@gears-frontx/mfes';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import type { CellAction } from '../frame/CellFrame';
+import { DEFAULT_FRAME_TEXTS, type CellAction } from '../frame/CellFrame';
 import { LANGUAGE_PROPERTY_ID, OVERLAY_CONTAINER_PROPERTY_ID, PICK_MARK_ACTION_ID, RENDER_WIDGET_ACTION_ID, THEME_PROPERTY_ID, WIDGETS_DOMAIN_ID, type FailureReport, type PickedMark, type ServedFile } from '../contract';
 import { BUNDLE_TYPES, IN_BUNDLE_PARTS, WIDGET_ENTRIES } from '@gears-frontx/frontx-dashboard-widgets/testing';
 import { createMockHost, DEMO_DASHBOARD_ID, DEMO_SERVED_FILE as DEMO_WITHOUT_BUNDLES } from '../mock/mockHost';
@@ -3892,6 +3892,31 @@ describe('failure reports to the host', () => {
 });
 
 // The host's own actions on a cell and its larger view: data the frame draws, asked on each render, checked and guarded.
+// The host's own cannot-be-shown text per failure kind replaces the plain one in the cell or the larger view that failed.
+describe('the cannot-be-shown text of a failure kind', () => {
+  const TEXTS = { ...DEFAULT_FRAME_TEXTS, cannotBeShownFor: { request: 'The request failed.', data: 'The data does not fit.' } };
+  const show = (file: ServedFile) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const root = new DashboardRoot({ host: createMockHost({ delayMs: 0, file }), entries, origin: 'http://localhost' });
+    onTestFinished(() => root.dispose());
+    return render(<Dashboard root={root} dashboardId={REPORTED_ID} theme="light" language="en" texts={{ frame: TEXTS }} />);
+  };
+
+  it('shows the text of its kind in a cell, with the retry button of a failed request, and the plain text for a kind without one', async () => {
+    show(fileWith([cellOf('d001', BROKEN), cellOf('d002', { params: {}, transform: "{'value': 1 / 0}" })]));
+    const failedRequest = await screen.findByRole('group', { name: 'Metric d001' }, { timeout: 5000 });
+    expect(await within(failedRequest).findByText('The request failed.', {}, { timeout: 5000 })).toBeTruthy();
+    expect(within(failedRequest).getByRole('button', { name: /Try again/ })).toBeTruthy();
+    expect(await within(screen.getByRole('group', { name: 'Metric d002' })).findByText('This widget cannot be shown', {}, { timeout: 5000 })).toBeTruthy();
+  }, 15_000);
+
+  it('shows the text of its kind in a larger view', async () => {
+    show(fileWith([{ ...cellOf('d003', STATIC), larger_view: widgetOf('d004', { params: {}, transform: "{'value': 'seven'}" }) }]));
+    fireEvent.click(await screen.findByRole('button', { name: /larger/ }, { timeout: 5000 }));
+    expect(await within(await screen.findByRole('dialog')).findByText('The data does not fit.', {}, { timeout: 5000 })).toBeTruthy();
+  }, 15_000);
+});
+
 describe('actions from the host', () => {
   const PENDING = { request: { method: 'GET', path: '/api/demo/teams/goals' }, transform: "{'value': 1}" };
   /** The mock host, with every request for the goals path left unanswered. */

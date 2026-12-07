@@ -501,7 +501,7 @@ function useWidget(
   // True while the cannot-be-shown state came from a failed data request: the frame then offers a retry.
   const [retryable, setRetryable] = useState(false);
   // The failure of the cannot-be-shown state on screen; each failure of the root is a new object.
-  const [shownFailure, setShownFailure] = useState<FailureReport>();
+  const [shownFailure, setShownFailure] = useState<Extract<FailureReport, { scope: 'cell' }>>();
   const [placement, setPlacement] = useState<{ container: HTMLElement; placed: () => void }>();
   const slot = useRef<HTMLDivElement>(null);
   const run = useRef<CellRun>(undefined);
@@ -586,7 +586,7 @@ function useWidget(
       observer.disconnect();
     };
   }, [state, placement]);
-  return { state, slot, retryable, loader: sendsRequest(binding) };
+  return { state, slot, retryable, failureKind: shownFailure?.kind, loader: sendsRequest(binding) };
 }
 
 function Cell({
@@ -625,7 +625,7 @@ function Cell({
   forgetReport: ForgetReport;
   cellActions: DashboardProps['cellActions'];
 }) {
-  const { state, slot, retryable, loader } = useWidget(root, dashboardId, cell.widget, 'cell', failed.get(slotOf(index, 'cell')), shared, values, shownVersion, runs, report, forgetReport);
+  const { state, slot, retryable, failureKind, loader } = useWidget(root, dashboardId, cell.widget, 'cell', failed.get(slotOf(index, 'cell')), shared, values, shownVersion, runs, report, forgetReport);
   const [open, setOpen] = useState(false);
   // What the open larger view shows, for the host's actions on it.
   const [largerState, setLargerState] = useState<CellState>('loading');
@@ -649,6 +649,7 @@ function Cell({
       cardSize={layout.card_size}
       container={container}
       state={frameStateOf(state)}
+      failure={failureKind}
       texts={texts}
       onRetry={retryable ? () => retry(cell.widget.id) : undefined}
       actions={actions}
@@ -722,7 +723,7 @@ function LargerView({
   /** Told what the larger view shows, for the host's actions on it. */
   onState: (state: CellState) => void;
 }) {
-  const { state, slot, retryable, loader } = useWidget(root, dashboardId, widget, 'larger_view', failure, shared, values, shownVersion, runs, report, forgetReport);
+  const { state, slot, retryable, failureKind, loader } = useWidget(root, dashboardId, widget, 'larger_view', failure, shared, values, shownVersion, runs, report, forgetReport);
   const shown = frameStateOf(state);
   const asked = targetStateOf(state);
   // A layout effect, so the relay lands before paint: the header's actions must not describe a body that is no longer displayed.
@@ -731,7 +732,7 @@ function LargerView({
   const focus = useRetryFocus(shown, retryable ? () => retry(widget.id) : undefined);
   return (
     <div ref={focus.wrapper} tabIndex={-1} style={SLOT}>
-      <StateBody state={shown} texts={texts} onRetry={focus.retry} title={title} retryRef={focus.button}>
+      <StateBody state={shown} failure={failureKind} texts={texts} onRetry={focus.retry} title={title} retryRef={focus.button}>
         <WidgetSlot state={state} slot={slot} texts={texts} loader={loader} />
       </StateBody>
     </div>
