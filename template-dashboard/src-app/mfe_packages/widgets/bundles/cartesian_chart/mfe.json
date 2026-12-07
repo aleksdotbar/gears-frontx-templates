@@ -412,6 +412,12 @@
               "default": "never",
               "description": "Values written by the points of the line and area series, formatted by value_format: always or never. A label stands on the side its own line leaves free, above a peak and below a trough, and a stacked area writes the total of its stack by the top of the stack, the areas under it none. Labels that would touch the next one thin out to every 2nd, 3rd... point from the first, and a label at an edge of the plot ends at that edge. Without it, never."
             },
+            "label_decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6,
+              "description": "The most fraction digits that a value label, a stack total, a point label or an extreme mark writes for a plain number: one with no value_format, or a number value_format without decimals, and a number on the secondary axis. The label rounds half away from zero. The bars, the points, the tooltip, the axes, the data view and the text alternative keep the delivered value. Without it, a label writes the number as value_format does."
+            },
             "max_bar_width": {
               "type": "integer",
               "minimum": 1,
