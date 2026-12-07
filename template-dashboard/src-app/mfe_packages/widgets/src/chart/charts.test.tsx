@@ -1045,6 +1045,55 @@ describe('pie_chart', () => {
     expect(pick.mock.calls).toEqual([[{ row: 1 }]]);
   });
 
+  it('writes the share of each slice after its value in the legend, the tooltip and the text alternative under legend_share', async () => {
+    const slices = [{ label: 'Bug', value: 1086 }, { label: 'Task', value: 444 }, { label: 'Spike', value: null }];
+    const { container } = render(<PieChart payload={{ render: { legend_share: true }, data: { slices } }} label="Tickets" />);
+    expect(await screen.findByText('Bug 1,086 · 70.98%')).toBeTruthy();
+    expect(screen.getByText('Task 444 · 29.02%')).toBeTruthy();
+    // A null slice has no share.
+    expect(screen.queryByText(/^Spike ·/)).toBeNull();
+    expect(within(alternative('Tickets')).getAllByRole('row', { hidden: true }).map((row) => row.textContent)).toEqual(['LabelValueShare', 'Bug1,08670.98%', 'Task44429.02%', 'Spike']);
+
+    const surface = container.querySelector<HTMLElement>('.recharts-wrapper')!;
+    surface.focus();
+    fireEvent.keyDown(surface, { key: 'ArrowRight' });
+    // The tooltip names the slice as its legend entry does.
+    await waitFor(() => expect(screen.getAllByText('Bug 1,086 · 70.98%')).toHaveLength(2));
+  });
+
+  it('writes no share without legend_share, as before', async () => {
+    for (const render_ of [{}, { legend_share: false }]) {
+      const { unmount } = render(<PieChart payload={{ render: render_, data: { slices: [{ label: 'Bug', value: 1086 }, { label: 'Task', value: 444 }] } }} label="Tickets" />);
+      expect(await screen.findByText('Bug 1,086'), JSON.stringify(render_)).toBeTruthy();
+      expect(within(alternative('Tickets')).getAllByRole('row', { hidden: true }).map((row) => row.textContent)).toEqual(['LabelValue', 'Bug1,086', 'Task444']);
+      unmount();
+    }
+  });
+
+  it('writes every share of one pie with the same decimals, those of its most precise share', () => {
+    const cases: [number[], string[]][] = [
+      [[3077, 390, 6533], ['30.77%', '3.90%', '65.33%']],
+      [[308, 39, 653], ['30.8%', '3.9%', '65.3%']],
+      [[1, 1, 2], ['25%', '25%', '50%']],
+    ];
+    for (const [values, shares] of cases) {
+      const slices = values.map((value, index) => ({ label: `S${index}`, value }));
+      const { unmount } = render(<PieChart payload={{ render: { legend_share: true }, data: { slices } }} label="Shares" />);
+      const rows = within(alternative('Shares')).getAllByRole('row', { hidden: true }).slice(1);
+      expect(rows.map((row) => row.lastElementChild?.textContent), values.join()).toEqual(shares);
+      unmount();
+    }
+  });
+
+  it('names the share column of its data view under legend_share', async () => {
+    const user = userEvent.setup();
+    render(<PieChart payload={{ render: { legend_share: true, drill_down: true }, data: { slices: [{ label: 'Bug', value: 3 }, { label: 'Task', value: 1 }] } }} label="Tickets" />);
+    await user.click(screen.getByRole('button', { name: 'Show data' }));
+    const region = await screen.findByRole('region', { name: 'Data of Tickets' });
+    expect(within(region).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Label', 'Value', 'Share']);
+    expect(within(region).getByText('75%')).toBeTruthy();
+  });
+
   it('shows the empty state for no slices', () => {
     render(<PieChart payload={{ render: {}, data: { slices: [] } }} />);
     expect(screen.getByText('No data to show')).toBeTruthy();
@@ -1063,7 +1112,7 @@ describe('pie_chart', () => {
   });
 
   it('formats the total by value_format and names it from the texts without a caption', () => {
-    const texts: WidgetTexts = { ...DEFAULT_WIDGET_TEXTS, pie: { total: 'Summe' } };
+    const texts: WidgetTexts = { ...DEFAULT_WIDGET_TEXTS, pie: { ...DEFAULT_WIDGET_TEXTS.pie, total: 'Summe' } };
     const { container } = render(
       <PieChart payload={{ render: { radius: ['60%', '80%'], center: 'total' }, value_format: { value_type: 'percent' }, data: { slices: [{ label: 'A', value: 0.25 }, { label: 'B', value: 0.5 }] } }} label="Share" texts={texts} />,
     );

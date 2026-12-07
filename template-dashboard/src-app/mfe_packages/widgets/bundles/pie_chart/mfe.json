@@ -122,6 +122,11 @@
             "center_label": {
               "type": "string",
               "description": "Optional short caption under the total. Allowed with center total only (a cross-check the widget runs)."
+            },
+            "legend_share": {
+              "type": "boolean",
+              "default": false,
+              "description": "true: each legend item and the tooltip write the slice's share of the sum as a percent after its value (\"Bug 1,086 · 71%\"), and the text alternative and the data view get a share column. Every share of one pie takes the decimals, up to two, of its most precise share. A null slice, or a sum of 0 or beyond the largest number, writes no share. Without it, false."
             }
           }
         }

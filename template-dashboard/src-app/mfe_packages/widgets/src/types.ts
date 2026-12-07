@@ -107,6 +107,8 @@ export interface PieRender {
   center?: 'none' | 'total';
   /** A short caption under the total; with `center: total` only. */
   center_label?: string;
+  /** Each legend item and the tooltip also write the slice's share of the sum after its value; the text alternative and the data view get a share column. */
+  legend_share?: boolean;
 }
 
 export interface PieData {

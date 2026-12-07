@@ -50,8 +50,11 @@ export interface WidgetTexts {
     points?: (points: string) => string;
     pointsSpoken?: (points: string) => string;
   };
-  /** The pie_chart total, in the text alternative when the render gives no centre caption. */
-  pie: { total: string };
+  /**
+   * A pie_chart: the total, in the text alternative when the render gives no centre caption, and the heading of the
+   * share column (with legend_share) in its text alternative and data view.
+   */
+  pie: { total: string; share: string };
   /**
    * A funnel_chart: the heading of the conversion column in its text alternative and data view, and the words after a
    * stage's conversion in its tooltip.
@@ -114,7 +117,7 @@ export const DEFAULT_WIDGET_TEXTS: WidgetTexts & { grid: Required<WidgetTexts['g
     points: (points) => `${points} pp`,
     pointsSpoken: (points) => `${points} percentage points`,
   },
-  pie: { total: 'Total' },
+  pie: { total: 'Total', share: 'Share' },
   funnel: { conversion: 'Conversion', ofPrevious: 'of the previous stage' },
   radar: { axis: 'Axis' },
   treemap: { group: 'Group', share: 'Share', other: 'Other', ofTotal: 'of the total' },

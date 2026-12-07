@@ -82,7 +82,7 @@ describe('the host-set empty text', () => {
       progress: { of: 'x', goal: 'x', goalOutside: 'x' },
       radial: { name: 'x', of: 'x', goal: 'x', overTarget: 'x', goalOutside: 'x' },
       metric: { reference: 'x', difference: (reference) => reference },
-      pie: { total: 'x' },
+      pie: { total: 'x', share: 'x' },
       funnel: { conversion: 'x', ofPrevious: 'x' },
       radar: { axis: 'x' },
       treemap: { group: 'x', share: 'x', other: 'x', ofTotal: 'x' },
