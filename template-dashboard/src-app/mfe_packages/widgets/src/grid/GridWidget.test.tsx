@@ -371,6 +371,16 @@ describe('GridWidget', () => {
       expect(rowCells('r3')[2].textContent).toBe('');
     });
 
+    it('draws a value above 1 as a full bar with its own percent when the column takes values above 1', async () => {
+      render(<GridWidget payload={{ render: { columns: [{ key: 'name' }, { key: 'seats', kind: 'progress', above_one: 'full' }] }, data: { rows: [['o1', 1.2], ['o2', 0.5]] } }} />);
+      await screen.findByText('o1');
+      const barOf = (name: string) => within(rowCells(name)[1]).getByRole('progressbar', { hidden: true });
+      expect(barOf('o1').nextElementSibling?.textContent).toBe('120%');
+      expect(barOf('o1').getAttribute('aria-valuenow')).toBe('100');
+      expect(barOf('o2').nextElementSibling?.textContent).toBe('50%');
+      expect(barOf('o2').getAttribute('aria-valuenow')).toBe('50');
+    });
+
     it('draws a sparkline broken at a null, names its first, last, lowest and highest values, and draws nothing for null or no number', async () => {
       render(<GridWidget payload={{ render: { columns: KINDS }, data: { rows: ROWS } }} />);
       await screen.findByText('r1');
@@ -451,6 +461,8 @@ describe('GridWidget', () => {
     const cases: [string, GridRender, GridData, string, GridRender, GridData][] = [
       ['a progress value above 1', { columns: [{ key: 'p', kind: 'progress' }] }, { rows: [[0.5], [1.5]] }, 'grid: row 1 column p holds a progress value outside 0 to 1', { columns: [{ key: 'p', kind: 'progress' }] }, { rows: [[0.5], [1]] }],
       ['a progress value below 0', { columns: [{ key: 'p', kind: 'progress' }] }, { rows: [[-0.1]] }, 'grid: row 0 column p holds a progress value outside 0 to 1', { columns: [{ key: 'p', kind: 'progress' }] }, { rows: [[0]] }],
+      ['a progress value below 0 in a column that takes values above 1', { columns: [{ key: 'p', kind: 'progress', above_one: 'full' }] }, { rows: [[1.5], [-0.1]] }, 'grid: row 1 column p holds a progress value below 0', { columns: [{ key: 'p', kind: 'progress', above_one: 'full' }] }, { rows: [[1.5], [0]] }],
+      ['above_one on a column that is not a progress column', { columns: [{ key: 's', above_one: 'full' }] }, { rows: [[1.5]] }, 'grid: column s has above_one but is not a progress column', { columns: [{ key: 's', kind: 'progress', above_one: 'full' }] }, { rows: [[1.5]] }],
       ['a progress value that is not a number', { columns: [{ key: 'p', kind: 'progress' }] }, { rows: [['half']] }, 'grid: row 0 column p holds a progress value that is not a number', { columns: [{ key: 'p', kind: 'progress' }] }, { rows: [[null]] }],
       ['a list outside a sparkline column', { columns: [{ key: 't' }] }, { rows: [[[1, 2]]] }, 'grid: row 0 column t holds a list outside a sparkline column', { columns: [{ key: 't', kind: 'sparkline' }] }, { rows: [[[1, 2]]] }],
       ['a value that is not a list in a sparkline column', { columns: [{ key: 't', kind: 'sparkline' }] }, { rows: [[7]] }, 'grid: row 0 column t holds a value that is not a list', { columns: [{ key: 't', kind: 'sparkline' }] }, { rows: [[[7]]] }],
