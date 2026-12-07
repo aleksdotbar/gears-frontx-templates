@@ -195,10 +195,12 @@ function ReferenceChange({ value, reference, render, valueFormat, texts, locale 
   );
 }
 
+/** Whether `reference_display` reads the comparison as a change alone (`change` or `badge`), not as the values. */
+const isChange = (render: MetricCardRender): boolean => render.reference_display === 'change' || render.reference_display === 'badge';
+
 /** The comparison with `reference_value` in the form `reference_display` names: the change alone, or the values. */
 function Comparison(props: ComparisonProps) {
-  const display = props.render.reference_display;
-  return display === 'change' || display === 'badge' ? <ReferenceChange {...props} /> : <Reference {...props} />;
+  return isChange(props.render) ? <ReferenceChange {...props} /> : <Reference {...props} />;
 }
 
 /**
@@ -237,36 +239,54 @@ export function MetricCard({
   const reference = value !== null && typeof data.reference_value === 'number' ? data.reference_value : null;
   // One point per step; a single point draws no line.
   const steps = (data.sparkline ?? []).map((y, index) => ({ step: index, y }));
+  const headline = (
+    // The unit word is its own piece after an ordinary space: in a narrow card it wraps under the number, which stays whole.
+    <Text typography="kpi" render={<strong />}>
+      {value === null ? (
+        <>
+          <span aria-hidden="true">{NO_VALUE}</span>
+          <VisuallyHidden>{emptyTextOf(payload.empty_text, texts)}</VisuallyHidden>
+        </>
+      ) : (
+        formatValue(value, numberFormat, locale)
+      )}
+      {unit ? (
+        <>
+          {' '}
+          <span className={styles.metricUnit}>{unit}</span>
+        </>
+      ) : null}
+    </Text>
+  );
+  const trendBadge = trend ? <TrendBadge trend={trend} better={render.better} texts={texts} locale={locale} /> : null;
+  const comparison = value !== null && reference !== null ? <Comparison value={value} reference={reference} render={render} valueFormat={value_format} texts={texts} locale={locale} /> : null;
+  // Under `change_position` `headline` the trend and a comparison read as a change follow the number; the values form stays under it.
+  const onHeadline = render.change_position === 'headline';
+  const headlineChange = onHeadline && isChange(render) ? comparison : null;
+  const metaTrend = onHeadline ? null : trendBadge;
+  const metaComparison = headlineChange ? null : comparison;
   return (
     <div ref={measure} className={styles.metric}>
       <div className={styles.metricHead}>
-        {/* The unit word is its own piece after an ordinary space: in a narrow card it wraps under the number, which stays whole. */}
-        <Text typography="kpi" render={<strong />}>
-          {value === null ? (
-            <>
-              <span aria-hidden="true">{NO_VALUE}</span>
-              <VisuallyHidden>{emptyTextOf(payload.empty_text, texts)}</VisuallyHidden>
-            </>
-          ) : (
-            formatValue(value, numberFormat, locale)
-          )}
-          {unit ? (
-            <>
-              {' '}
-              <span className={styles.metricUnit}>{unit}</span>
-            </>
-          ) : null}
-        </Text>
+        {onHeadline && (trendBadge || headlineChange) ? (
+          <div className={styles.metricHeadline}>
+            {headline}
+            {trendBadge}
+            {headlineChange}
+          </div>
+        ) : (
+          headline
+        )}
         {/* The trend, the caption and the reference share one line that wraps, so a low card keeps room for its foot. */}
-        {trend || render.value_label || reference !== null ? (
+        {metaTrend || render.value_label || metaComparison ? (
           <div className={styles.metricMeta}>
-            {trend ? <TrendBadge trend={trend} better={render.better} texts={texts} locale={locale} /> : null}
+            {metaTrend}
             {render.value_label ? (
               <Text typography="meta" tone="muted" render={<span />}>
                 {render.value_label}
               </Text>
             ) : null}
-            {value !== null && reference !== null ? <Comparison value={value} reference={reference} render={render} valueFormat={value_format} texts={texts} locale={locale} /> : null}
+            {metaComparison}
           </div>
         ) : null}
       </div>

@@ -104,6 +104,14 @@
               "default": "values",
               "description": "How the comparison with reference_value reads. values (the default): the reference's name and value and a badge with the difference. change: a badge with the direction icon and the change (percentage points for a percent value, the relative percent otherwise), followed by reference_label, which is then required and must carry a character that is not whitespace. The reference's own value is not shown. badge: the badge of change alone; reference_label, then required as well, is not written beside it but is the badge's hover title and the end of its accessible name."
             },
+            "change_position": {
+              "enum": [
+                "caption",
+                "headline"
+              ],
+              "default": "caption",
+              "description": "Optional place of the trend and of a comparison read as a change (reference_display change or badge). caption (the default): on the line under the headline, with the caption, which wraps. headline: on the headline's line, after the number and its unit, with the caption alone on the line under it; a badge wraps under the number in a card too narrow for both. A comparison read as values stays on the line under the headline."
+            },
             "link": {
               "type": "object",
               "required": [

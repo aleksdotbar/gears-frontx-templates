@@ -214,6 +214,12 @@ export interface MetricCardRender {
    * title and the end of its accessible name.
    */
   reference_display?: 'values' | 'change' | 'badge';
+  /**
+   * Where the trend and a comparison read as a change (`reference_display` `change` or `badge`) stand: `caption` (when
+   * absent) on the line under the headline, with the caption; `headline` after the number and its unit, the caption
+   * alone under them. A comparison read as values stays under the headline.
+   */
+  change_position?: 'caption' | 'headline';
   /** A link at the card's foot. */
   link?: WidgetLink;
   /**

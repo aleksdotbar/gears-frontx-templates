@@ -295,6 +295,15 @@ describe('registration order under reference lookup', () => {
     expect(result.ok && result.failed.get(slotOf(2, 'cell'))).toMatch(/\/render\/null_value/);
   });
 
+  it('accepts a metric_card render with change_position caption or headline, and fails one with another value', () => {
+    const type = shipped.find((id) => id.endsWith('.metric_card.v1~'))!;
+    const metric = demoWidgets.find((widget) => widget.id.startsWith(type))!;
+    const { types } = loaded();
+    const result = registerDashboard(types, dashboardOf(['caption', 'headline', 'title'].map((position, index) => ({ size: 'small', widget: { ...metric, id: `${type}1a2b3c4d-0000-4000-8000-0000000000e${index}`, render: { ...metric.render, change_position: position } } }))));
+    expect(result.ok && [...result.failed.keys()]).toEqual([slotOf(2, 'cell')]);
+    expect(result.ok && result.failed.get(slotOf(2, 'cell'))).toMatch(/\/render\/change_position/);
+  });
+
   it('accepts a metric_card reference_display change or badge with a reference_label, and fails one without it, with another display or with a blank one', () => {
     const type = shipped.find((id) => id.endsWith('.metric_card.v1~'))!;
     const metric = demoWidgets.find((widget) => widget.id.startsWith(type))!;
