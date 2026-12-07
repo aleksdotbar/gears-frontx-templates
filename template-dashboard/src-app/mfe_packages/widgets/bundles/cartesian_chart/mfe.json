@@ -277,6 +277,18 @@
               "$ref": "gts://gts.frontx.dashboard.widget.tones.v1~",
               "description": "Optional tone of each data series by its name, drawn in place of its palette colour: its bars, line, area or points, and its marks in the legend and the tooltip. A series with no tone keeps its palette colour."
             },
+            "series_colors": {
+              "type": "object",
+              "propertyNames": {
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              "description": "Optional colour of each data series by its name, # and six hex digits, drawn in place of its tone and its palette colour: its bars, line, area or points, and its marks in the legend and the tooltip. A series with no colour here keeps its tone or palette colour. The colour is the same in both themes, so it must stand out on the card in each."
+            },
             "x_axis": {
               "type": "object",
               "additionalProperties": false,

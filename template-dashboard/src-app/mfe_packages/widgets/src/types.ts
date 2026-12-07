@@ -46,6 +46,8 @@ export interface CartesianRender {
   series_default?: CartesianSeriesDefault;
   /** The tone of each data series by its name, drawn in place of its palette colour; a series with no tone keeps its palette colour. */
   series_tones?: Tones;
+  /** The colour of each data series by its name, `#RRGGBB`, drawn in place of its tone or palette colour. */
+  series_colors?: Record<string, string>;
   x_axis?: {
     type?: 'category' | 'value' | 'time';
     label?: string;

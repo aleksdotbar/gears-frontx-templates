@@ -654,7 +654,12 @@ export function CartesianChart({
   const optionOf = optionsOf(render);
   const typeOf = (name: string | null) => optionOf(name)?.type ?? 'bar';
   const tones = render.series_tones ?? {};
-  const colorOf = (name: string | null, index: number) => (name !== null && Object.hasOwn(tones, name) ? TONE_COLORS[tones[name]] : seriesColor(index));
+  const colors = render.series_colors ?? {};
+  const colorOf = (name: string | null, index: number) => {
+    // SAFETY: the colour lands in a style element, so only the `#RRGGBB` the schema allows is taken.
+    if (name !== null && Object.hasOwn(colors, name) && /^#[0-9A-Fa-f]{6}$/.test(colors[name])) return colors[name];
+    return name !== null && Object.hasOwn(tones, name) ? TONE_COLORS[tones[name]] : seriesColor(index);
+  };
   const config: ChartConfig = Object.fromEntries(data.series.map((series, index) => [`s${index}`, { label: series.name ?? '', color: colorOf(series.name, index) }]));
   const format = (value: string | number | null) => (typeof value === 'number' ? formatValue(value, value_format, locale) : (value ?? ''));
   const unit = render.y_axis_secondary?.unit ?? '';
