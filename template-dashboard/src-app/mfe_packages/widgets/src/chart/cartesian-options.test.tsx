@@ -1269,3 +1269,49 @@ describe('cartesian_chart label_decimals', () => {
     expect(ticksOf(container)).toEqual(ticks);
   });
 });
+
+describe('cartesian_chart x axis names from the data', () => {
+  const SERIES = [
+    { name: 'Opened', points: [{ x: 'Jun 29', y: 3, x_label: 'Jun 29 – Jul 5' }, { x: 'Jul 6', y: 5, x_label: 'Jul 6 – 12' }] },
+    { name: 'Closed', points: [{ x: 'Jun 29', y: 1 }, { x: 'Jul 6', y: 2 }] },
+  ];
+  const FORMS = {
+    series: (x_axis_label?: string | null): CartesianData => ({ x_axis_label, series: SERIES }),
+    long: (x_axis_label?: string | null): CartesianData => ({ x_axis_label, points: SERIES.flatMap(({ name, points }) => points.map((point) => ({ ...point, series: name }))) }),
+  };
+  const LINES: CartesianRender = { x_axis: { label: 'Date' }, series: [{ name: 'Opened', type: 'line' }, { name: 'Closed', type: 'line' }] };
+  const titlesOf = (container: HTMLElement) => [...container.querySelectorAll('svg text')].map((node) => node.textContent);
+  const headingsOf = (name: string) => within(alternative(name)).getAllByRole('columnheader', { hidden: true }).map((cell) => cell.textContent);
+  const firstCellsOf = (name: string) => within(alternative(name)).getAllByRole('row', { hidden: true }).slice(1).map((row) => row.querySelector('th, td')?.textContent);
+
+  it.each(Object.entries(FORMS))('titles the x axis by the data x_axis_label in place of x_axis.label, in the %s form', (_, form) => {
+    const { container } = render(<CartesianChart payload={{ render: LINES, data: form('Week') }} label="Weekly" />);
+    expect(titlesOf(container)).toContain('Week');
+    expect(titlesOf(container)).not.toContain('Date');
+    expect(headingsOf('Weekly')[0]).toBe('Week');
+  });
+
+  it.each([null, '', '  '])('keeps x_axis.label under the data x_axis_label %j, and the default x heading without either', (title) => {
+    const { container } = render(<CartesianChart payload={{ render: LINES, data: FORMS.series(title) }} label="Dated" />);
+    expect(titlesOf(container)).toContain('Date');
+    expect(headingsOf('Dated')[0]).toBe('Date');
+    cleanup();
+    render(<CartesianChart payload={{ render: { series: LINES.series }, data: FORMS.series(title) }} label="Plain" />);
+    expect(headingsOf('Plain')[0]).toBe('x');
+  });
+
+  it.each(Object.entries(FORMS))('names an x in the tooltip by its x_label, and keeps the x on its tick and in the text alternative, in the %s form', async (_, form) => {
+    const { container } = render(<CartesianChart payload={{ render: LINES, data: form() }} label="Weekly" />);
+    expect([...container.querySelectorAll('.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value')].map((tick) => tick.textContent)).toEqual(['Jun 29', 'Jul 6']);
+    expect(firstCellsOf('Weekly')).toEqual(['Jun 29', 'Jul 6']);
+    fireEvent.mouseMove(container.querySelector('.recharts-wrapper')!, { clientX: 560, clientY: 100, pageX: 560, pageY: 100 });
+    await waitFor(() => expect(container.querySelector('.recharts-tooltip-wrapper')?.textContent?.replace(/\s/g, ' ')).toBe('Jul 6 – 12Opened5Closed2'));
+  });
+
+  it('names an x in the tooltip by the x itself where no point at it has an x_label, or only a blank one', async () => {
+    const data: CartesianData = { series: [{ name: 'Opened', points: [{ x: 'Jun 29', y: 3 }, { x: 'Jul 6', y: 5, x_label: ' ' }] }] };
+    const { container } = render(<CartesianChart payload={{ render: { series: [{ name: 'Opened', type: 'line' }] }, data }} />);
+    fireEvent.mouseMove(container.querySelector('.recharts-wrapper')!, { clientX: 560, clientY: 100, pageX: 560, pageY: 100 });
+    await waitFor(() => expect(container.querySelector('.recharts-tooltip-wrapper')?.textContent?.replace(/\s/g, ' ')).toBe('Jul 6Opened5'));
+  });
+});

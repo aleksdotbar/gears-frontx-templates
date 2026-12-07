@@ -95,6 +95,8 @@ export interface CartesianPoint {
   size?: number | null;
   /** A scatter point only: what the point is, such as a repository name, shown in the tooltip, the data view and the text alternative. */
   label?: string | null;
+  /** A category x axis only: the name of the x in the tooltip, such as the whole span of a time bucket. The tick keeps the x. */
+  x_label?: string | null;
 }
 
 /** A point of the long form: it names the series it belongs to. */
@@ -112,7 +114,10 @@ export interface CartesianSeriesData {
  * of the two. The widget builds the series of the long form before its checks: the series with an entry of their own
  * in `render.series` first, in the order of those entries, then the others in the order their names first appear.
  */
-export type CartesianData = (CartesianSeriesData & { points?: never }) | { points: CartesianLongPoint[]; series?: never };
+export type CartesianData = ((CartesianSeriesData & { points?: never }) | { points: CartesianLongPoint[]; series?: never }) & {
+  /** The title of the x axis in place of `x_axis.label`, such as the grain of a time bucket that changes with the range. */
+  x_axis_label?: string | null;
+};
 
 export interface PieRender {
   /** Outer radius, or inner and outer radius, each `<n>%` or `<n>px`. Two items make a donut. */

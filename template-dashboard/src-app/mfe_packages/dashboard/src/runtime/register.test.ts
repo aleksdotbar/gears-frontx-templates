@@ -1651,7 +1651,7 @@ describe('the radar_chart data type', () => {
   });
 });
 
-// The cartesian_chart data type on the real store: the optional label of a point.
+// The cartesian_chart data type on the real store: the optional label of a point, the name of its x and the title of the x axis.
 describe('the cartesian_chart data type', () => {
   const CARTESIAN_DATA = 'gts.frontx.dashboard.widget_data.widget_data.v1~frontx.dashboard.widget_data.cartesian_chart.v1~';
   const problemOf = problemOfFor(CARTESIAN_DATA, 'ab');
@@ -1663,6 +1663,10 @@ describe('the cartesian_chart data type', () => {
     ['a point with only a label', withPoint({ label: 'a' })],
     ['a point with a null label', withPoint({ label: null })],
     ['a long-form point with a label', { points: [{ x: 1, y: 2, series: 'Repos', size: 3, label: 'web' }] }],
+    ['a point with an x_label', withPoint({ x_label: 'Jul 6 – 12' })],
+    ['a long-form point with a null x_label', { points: [{ x: 1, y: 2, series: 'Repos', x_label: null }] }],
+    ['an x_axis_label in the series form', { ...withPoint({}), x_axis_label: 'Week' }],
+    ['an x_axis_label in the long form', { x_axis_label: null, points: [{ x: 1, y: 2, series: 'Repos' }] }],
   ])('takes %s', (_name, data) => {
     expect(problemOf(data)).toBeNull();
   });
@@ -1672,6 +1676,8 @@ describe('the cartesian_chart data type', () => {
     ['an extra point field', withPoint({ name: 'web' }), /\/series\/0\/points\/0 Additional property `name`/],
     ['an extra point field color', withPoint({ color: 'red' }), /\/series\/0\/points\/0 Additional property `color`/],
     ['a number label on a long-form point', { points: [{ x: 1, y: 2, series: 'Repos', label: 7 }] }, /\/points\/0\/label is not of type/],
+    ['a number x_label', withPoint({ x_label: 7 }), /\/series\/0\/points\/0\/x_label is not of type/],
+    ['a number x_axis_label', { ...withPoint({}), x_axis_label: 7 }, /\/x_axis_label is not of type/],
   ])('fails %s', (_name, data, reason) => {
     expect(problemOf(data)).toMatch(reason);
   });

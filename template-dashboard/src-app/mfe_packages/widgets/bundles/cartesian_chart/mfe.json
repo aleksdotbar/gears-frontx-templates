@@ -34,6 +34,13 @@
         {
           "type": "object",
           "properties": {
+            "x_axis_label": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "In either form: the title of the x axis in place of the render's x_axis.label, such as the grain of a time bucket that changes with the range. The axis title, the text alternative and the data view use it. Null, absent or blank keeps x_axis.label."
+            },
             "series": {
               "type": "array",
               "description": "One entry per series, each with its name and points. The series form; with it, no points.",
@@ -90,6 +97,13 @@
                             "null"
                           ],
                           "description": "A scatter series only (on another type, a cross-check the widget runs): what the point is, such as a repository name. On a chart of scatter series only, the tooltip shows it over the point's values. The text alternative and the data view list it in its own column. Null, absent or blank shows none."
+                        },
+                        "x_label": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "A category x axis only (another axis ignores it): the name of the point's x in the tooltip, such as the whole span of a time bucket. The tick, the text alternative and the data view keep the x. Over several series, the first point at an x that has one names it. Null, absent or blank shows the x."
                         }
                       }
                     }
@@ -145,6 +159,13 @@
                       "null"
                     ],
                     "description": "A scatter series only (on another type, a cross-check the widget runs): what the point is, such as a repository name. On a chart of scatter series only, the tooltip shows it over the point's values. The text alternative and the data view list it in its own column. Null, absent or blank shows none."
+                  },
+                  "x_label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "A category x axis only (another axis ignores it): the name of the point's x in the tooltip, such as the whole span of a time bucket. The tick, the text alternative and the data view keep the x. Over several series, the first point at an x that has one names it. Null, absent or blank shows the x."
                   }
                 }
               }
