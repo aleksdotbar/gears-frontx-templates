@@ -38,7 +38,7 @@ describe('the three binding forms', () => {
   it('own: sends the request and evaluates the transform on the response', async () => {
     const { host, sent } = hostOf({ '/n': { items: [{ name: 'a', n: 3 }] } });
     const result = await run({ request: { method: 'GET', path: '/n' }, transform: "{'slices': response.items.map(r, {'label': r.name, 'value': r.n})}" }, host);
-    expect(result).toEqual({ dropped: false, data: { slices: [{ label: 'a', value: 3 }] } });
+    expect(result).toEqual({ dropped: false, data: { slices: [{ label: 'a', value: 3 }] }, response: { items: [{ name: 'a', n: 3 }] } });
     expect(sent).toHaveLength(1);
   });
 
@@ -47,7 +47,10 @@ describe('the three binding forms', () => {
     const shared = new SharedRequests({ s: { method: 'GET', path: '/s' } }, host, ORIGIN);
     const binding = (factor: number): Binding => ({ source: 's', params: { f: factor }, transform: "{'value': response.v * params.f}" });
     const [a, b] = await Promise.all([1, 3].map((factor) => runBinding({ binding: binding(factor), host, shared, origin: ORIGIN, isLive: () => true })));
-    expect([a, b]).toEqual([{ dropped: false, data: { value: 2 } }, { dropped: false, data: { value: 6 } }]);
+    expect([a, b]).toEqual([
+      { dropped: false, data: { value: 2 }, response: { v: 2 } },
+      { dropped: false, data: { value: 6 }, response: { v: 2 } },
+    ]);
     expect(sent).toHaveLength(1);
   });
 
@@ -295,7 +298,7 @@ describe('requests built from the host variable values', () => {
   it('appends an encoded GET value after the query already in the path, and sends no variables field', async () => {
     const { host, sent } = hostOf({ '/n?team=web&period=a%26b%3Dc%23d+e': { v: 1 } });
     const result = await run(own({ method: 'GET', path: '/n?team=web', variables: { period: 'period' } }), host, {}, undefined, PERIOD);
-    expect(result).toEqual({ dropped: false, data: { v: 1 } });
+    expect(result).toEqual({ dropped: false, data: { v: 1 }, response: { v: 1 } });
     expect(sent).toEqual([{ method: 'GET', path: '/n?team=web&period=a%26b%3Dc%23d+e' }]);
     expect(new URLSearchParams(sent[0].path.split('?')[1]).get('period')).toBe('a&b=c#d e');
   });
@@ -382,9 +385,12 @@ describe('requests built from the host variable values', () => {
     const { host, sent } = hostOf({ '/s?period=7d': { v: 7 }, '/s?period=30d': { v: 30 } });
     const shared = new SharedRequests({ s: { method: 'GET', path: '/s', variables: { period: 'period' } } }, host, ORIGIN);
     const read = (period: string) => runBinding({ binding: { source: 's', transform: 'response.v' }, host, shared, origin: ORIGIN, values: { period }, isLive: () => true });
-    expect(await Promise.all([read('7d'), read('7d')])).toEqual([{ dropped: false, data: 7 }, { dropped: false, data: 7 }]);
-    expect(await read('30d')).toEqual({ dropped: false, data: 30 });
-    expect(await read('7d')).toEqual({ dropped: false, data: 7 });
+    expect(await Promise.all([read('7d'), read('7d')])).toEqual([
+      { dropped: false, data: 7, response: { v: 7 } },
+      { dropped: false, data: 7, response: { v: 7 } },
+    ]);
+    expect(await read('30d')).toEqual({ dropped: false, data: 30, response: { v: 30 } });
+    expect(await read('7d')).toEqual({ dropped: false, data: 7, response: { v: 7 } });
     expect(sent.map((request) => request.path)).toEqual(['/s?period=7d', '/s?period=30d']);
   });
 });
@@ -495,7 +501,7 @@ describe('fetchHost', () => {
     const redirected = await run({ request: { method: 'GET', path: '/n', variables: { period: 'period' } }, transform: 'response' }, host, {}, undefined, values).then(() => 'resolved', (error: unknown) => String(error));
     expect(redirected).toContain('request GET /n failed: /n redirected');
     expect(redirected).not.toContain('value-of-period');
-    await expect(run({ request: { method: 'GET', path: '/m', variables: { period: 'period' } }, transform: 'response.v' }, host, {}, undefined, values)).resolves.toEqual({ dropped: false, data: 1 });
+    await expect(run({ request: { method: 'GET', path: '/m', variables: { period: 'period' } }, transform: 'response.v' }, host, {}, undefined, values)).resolves.toEqual({ dropped: false, data: 1, response: { v: 1 } });
   });
 
   it('sends a POST body as JSON', async () => {

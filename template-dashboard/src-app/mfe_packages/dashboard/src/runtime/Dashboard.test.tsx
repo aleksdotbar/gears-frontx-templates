@@ -5,7 +5,7 @@ import { ActionHandler, MfeHandlerMF, type ChildMfeBridge, type MfeEntryLifecycl
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import type { CellAction } from '../frame/CellFrame';
-import { LANGUAGE_PROPERTY_ID, OVERLAY_CONTAINER_PROPERTY_ID, RENDER_WIDGET_ACTION_ID, THEME_PROPERTY_ID, WIDGETS_DOMAIN_ID, type FailureReport, type ServedFile } from '../contract';
+import { LANGUAGE_PROPERTY_ID, OVERLAY_CONTAINER_PROPERTY_ID, PICK_MARK_ACTION_ID, RENDER_WIDGET_ACTION_ID, THEME_PROPERTY_ID, WIDGETS_DOMAIN_ID, type FailureReport, type PickedMark, type ServedFile } from '../contract';
 import { BUNDLE_TYPES, IN_BUNDLE_PARTS, WIDGET_ENTRIES } from '@gears-frontx/frontx-dashboard-widgets/testing';
 import { createMockHost, DEMO_DASHBOARD_ID, DEMO_SERVED_FILE as DEMO_WITHOUT_BUNDLES } from '../mock/mockHost';
 import { composeServedFile } from './served';
@@ -14,7 +14,7 @@ import { composeServedFile } from './served';
 const DEMO_SERVED_FILE = composeServedFile(DEMO_WITHOUT_BUNDLES, IN_BUNDLE_PARTS);
 import { SharedRequests } from './binding';
 import { Dashboard, type CellActionTarget, type DashboardProps } from './Dashboard';
-import { DashboardRoot, RENDER_RESERVED_FIELDS, type LoadOutcome } from './DashboardRoot';
+import { DashboardRoot, RENDER_RESERVED_FIELDS, type LoadOutcome, type MarkPick } from './DashboardRoot';
 import { fetchHost, type DashboardHost } from './host';
 import { extensionIdOf, renderStampIdOf, stampIdOf } from './ids';
 
@@ -4026,5 +4026,92 @@ describe('actions from the host', () => {
     expect(within(dialog).queryByRole('button', { name: 'Rows' })).toBeNull();
     expect(hostLines(errors)).toEqual(['[dashboard] a host action failed as it rendered: Error: the icon broke']);
     expect(screen.getAllByRole('button', { name: 'Rows', hidden: true })).toHaveLength(2);
+  }, 15_000);
+});
+
+describe('marks the host opens', () => {
+  const CHART = `${ENTRY}cartesian_chart.v1`;
+  /**
+   * A widget entry that sends a pick of `mark` to its domain from a button, as a chart with drill_down host does. The
+   * button is marked drawn once a render_widget arrives.
+   */
+  const pickingEntry =
+    (mark: PickedMark) => (): MfeEntryLifecycle => ({
+      mount(container, bridge) {
+        const button = document.createElement('button');
+        button.textContent = 'Pick';
+        button.onclick = () => bridge.executeActionsChain({ action: { type: PICK_MARK_ACTION_ID, target: bridge.extDomainId, payload: { subject: bridge.extensionId, mark } } });
+        container.appendChild(button);
+        bridge.registerActionHandler(
+          RENDER_WIDGET_ACTION_ID,
+          ActionHandler.fromFunction(async () => {
+            button.dataset.drawn = '';
+          }),
+        );
+      },
+      unmount() {},
+    });
+  /** A chart cell whose render sets drill_down to host, drawn from an own request of the mock host. */
+  const chart = (suffix: string) => {
+    const widget = widgetOf(suffix, { request: { method: 'GET', path: '/api/demo/teams/goals' }, transform: "{'series': []}" });
+    return { ...metric, widget: { ...widget, id: widget.id.replace('.metric_card.', '.cartesian_chart.'), render: { drill_down: 'host' } } };
+  };
+  const show = (file: ServedFile, entry: () => MfeEntryLifecycle, onMarkPick: DashboardProps['onMarkPick'], host = createMockHost({ delayMs: 0, file })) => {
+    const root = new DashboardRoot({ host, entries: { ...entries, [`${ENTRY}metric_card.v1`]: entry, [CHART]: entry }, origin: 'http://localhost' });
+    onTestFinished(() => root.dispose());
+    return render(<Dashboard root={root} dashboardId={REPORTED_ID} theme="light" language="en" onMarkPick={onMarkPick} />);
+  };
+  const buttonsIn = (container: HTMLElement, selector: string) => [...container.querySelectorAll('[data-widget-extension]')].flatMap((host) => [...(host.shadowRoot?.querySelectorAll<HTMLElement>(selector) ?? [])]);
+  /** The pick button of the picking widget, once its render_widget arrived. */
+  const pickButton = (container: HTMLElement) =>
+    waitFor(
+      () => {
+        const [shown] = buttonsIn(container, 'button[data-drawn]');
+        expect(shown).toBeTruthy();
+        return shown;
+      },
+      { timeout: 5000 },
+    );
+
+  it('hands the host each mark a widget picks, with the cell it came from and no answer for a cell with no request', async () => {
+    const mark = { row: 1, series: 0 };
+    const picks: MarkPick[] = [];
+    const cell = cellOf('d0a1', STATIC);
+    const { container } = show(fileWith([cell]), pickingEntry(mark), (pick) => picks.push(pick));
+    (await pickButton(container)).click();
+    await waitFor(() => expect(picks).toEqual([{ dashboardId: REPORTED_ID, widgetId: cell.widget.id, role: 'cell', mark }]));
+    expect(Object.hasOwn(picks[0], 'answer')).toBe(false);
+  }, 15_000);
+
+  it('hands the host the very answer a chart whose drill_down is host drew its picked mark from', async () => {
+    const mark = { row: 0 };
+    const picks: MarkPick[] = [];
+    const cell = chart('d0a2');
+    const mock = createMockHost({ delayMs: 0, file: fileWith([cell]) });
+    const answers: unknown[] = [];
+    const host: DashboardHost = {
+      loadFile: (signal) => mock.loadFile(signal),
+      request: async (request, signal) => {
+        const answer = await mock.request(request, signal);
+        answers.push(answer);
+        return answer;
+      },
+    };
+    const { container } = show(fileWith([cell]), pickingEntry(mark), (pick) => picks.push(pick), host);
+    (await pickButton(container)).click();
+    await waitFor(() => expect(picks).toEqual([{ dashboardId: REPORTED_ID, widgetId: cell.widget.id, role: 'cell', mark, answer: answers[0] }]));
+    // The same object, not a copy: a host can look its own answer up by identity.
+    expect(answers).toHaveLength(1);
+    expect(picks[0].answer).toBe(answers[0]);
+  }, 15_000);
+
+  it('writes one console line for an onMarkPick that throws, and the widget stays', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { container } = show(fileWith([cellOf('d0a3', STATIC)]), pickingEntry({ row: 0 }), () => {
+      throw new Error('the host broke');
+    });
+    (await pickButton(container)).click();
+    await waitFor(() => expect(errors.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('onMarkPick'))).toEqual(['[dashboard] the host onMarkPick failed: Error: the host broke']));
+    expect(buttonsIn(container, 'button')).toHaveLength(1);
   }, 15_000);
 });

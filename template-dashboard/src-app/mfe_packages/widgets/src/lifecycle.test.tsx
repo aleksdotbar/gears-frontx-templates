@@ -1,6 +1,6 @@
 import { act, fireEvent } from '@testing-library/react';
 import type { ActionHandler, ChildMfeBridge } from '@gears-frontx/mfes';
-import { LANGUAGE_PROPERTY_ID, OVERLAY_CONTAINER_PROPERTY_ID, RENDER_WIDGET_ACTION_ID, THEME_PROPERTY_ID } from '@gears-frontx/frontx-dashboard-root/contract';
+import { LANGUAGE_PROPERTY_ID, OVERLAY_CONTAINER_PROPERTY_ID, PICK_MARK_ACTION_ID, RENDER_WIDGET_ACTION_ID, THEME_PROPERTY_ID, type PickedMark } from '@gears-frontx/frontx-dashboard-root/contract';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Popover, PopoverContent, PopoverTrigger } from '@gears-frontx/ui-kit';
 import { useEffect } from 'react';
@@ -486,6 +486,27 @@ describe('kit overlays with a host overlay container', () => {
     await send({ render: {} });
     expect(popupOf(shadow)).toBeTruthy();
     expect(outside.childElementCount).toBe(0);
+    await act(async () => lifecycle.unmount(shadow));
+  });
+});
+
+describe('the host pick', () => {
+  it('sends a picked mark to its domain as pick_mark, naming its extension', async () => {
+    const chains: unknown[] = [];
+    let picked: ((mark: PickedMark) => void) | undefined;
+    const lifecycle = createWidgetLifecycle((_payload, context) => {
+      picked = context.pick;
+      return <output>drawn</output>;
+    });
+    const { shadow } = mountPoint();
+    const { child, send } = bridge();
+    const domain = 'gts.frontx.mfes.ext.domain.v1~frontx.dashboard.mfe.widgets.v1';
+    const extension = 'gts.frontx.mfes.ext.extension.v1~frontx.dashboard.mfe.widget_ext.v1~0f0e0d0c-0b0a-4908-8706-050403020100';
+    Object.assign(child, { extDomainId: domain, extensionId: extension, executeActionsChain: (chain: unknown) => chains.push(chain) });
+    await act(async () => lifecycle.mount(shadow, child));
+    await send({ render: {} });
+    picked?.({ row: 2, series: 1 });
+    expect(chains).toEqual([{ action: { type: PICK_MARK_ACTION_ID, target: domain, payload: { subject: extension, mark: { row: 2, series: 1 } } } }]);
     await act(async () => lifecycle.unmount(shadow));
   });
 });

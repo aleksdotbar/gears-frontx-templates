@@ -1,12 +1,12 @@
 import { Label, Pie, PieChart as RechartsPieChart } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@gears-frontx/ui-kit';
-import type { RenderWidgetPayload } from '@gears-frontx/frontx-dashboard-root/contract';
+import type { PickedMark, RenderWidgetPayload } from '@gears-frontx/frontx-dashboard-root/contract';
 
 import { formatValue, textOf, nonFiniteProblemOf } from '../format';
 import { accessibleNameOf, DEFAULT_WIDGET_TEXTS, ValuesText, WidgetCannotBeShown, WidgetEmpty, type WidgetTexts } from '../states';
 import type { PieData, PieRender } from '../types';
 import { legendOf, seriesColor } from './legend';
-import { ChartShell } from './ChartShell';
+import { carriedMark, ChartShell, KeyboardPick } from './ChartShell';
 import { FILL } from './chrome';
 import type { ValuesTable } from './DataView';
 import { isCompact, isLaidOut, useElementSize } from './size';
@@ -75,14 +75,18 @@ export function PieChart({
   texts = DEFAULT_WIDGET_TEXTS,
   label: labelProp,
   container,
+  pick: sendPick,
 }: {
   payload: RenderWidgetPayload<PieRender, PieData>;
   locale?: string;
   texts?: WidgetTexts;
   label?: string;
   container?: HTMLElement | ShadowRoot | null;
+  /** Sends a picked mark to the host; used only when `drill_down` is `host`. */
+  pick?: (mark: PickedMark) => void;
 }) {
   const { render, data, value_format } = payload;
+  const pick = render.drill_down === 'host' ? sendPick : undefined;
   const label = accessibleNameOf(labelProp, payload.title, texts.chart);
   const [measure, { width, height }] = useElementSize();
   if (!data) return <WidgetCannotBeShown texts={texts} problem="pie_chart: no data" />;
@@ -104,8 +108,8 @@ export function PieChart({
   // which keeps every share. The legend, the tooltip and the text alternative show the delivered values.
   const largest = data.slices.reduce((most, slice) => Math.max(most, Math.abs(slice.value ?? 0)), 0);
   const drawnOf = (value: number) => (Number.isFinite(sum) ? value : value / largest);
-  // Each slice carries its own fill, the series colour the kit chart writes for its key.
-  const rows = data.slices.map((slice, index) => ({ key: `p${index}`, value: drawnOf(slice.value ?? 0), fill: `var(--color-p${index})` }));
+  // Each slice carries its own fill, the series colour the kit chart writes for its key, and its row for a host pick.
+  const rows = data.slices.map((slice, index) => ({ key: `p${index}`, value: drawnOf(slice.value ?? 0), fill: `var(--color-p${index})`, row: index }));
   const table: ValuesTable = { columns: [texts.columns.label, texts.columns.value], rows: data.slices.map((slice) => [slice.label, slice.value]) };
   const [first, second] = render.radius ?? [];
   const inner = second === undefined ? 0 : radiusOf(first);
@@ -122,6 +126,7 @@ export function PieChart({
     <div ref={measure} className={styles.fill} role="figure" aria-label={label}>
       <ChartShell
         drillDown={render.drill_down === true}
+        pick={pick}
         laidOut={isLaidOut({ width, height })}
         table={table}
         label={texts.dataOf(label)}
@@ -132,6 +137,7 @@ export function PieChart({
         draw={(onPick) => (
           <ChartContainer config={config} style={FILL}>
             <RechartsPieChart>
+              {pick ? <KeyboardPick markOf={carriedMark} /> : null}
               {/* The config label already carries the slice's formatted value, so the tooltip shows the label alone. */}
               <ChartTooltip content={<ChartTooltipContent nameKey="key" hideLabel formatter={(_value, key) => <span>{String(config[String(key)]?.label ?? '')}</span>} />} />
               <Pie data={rows} dataKey="value" nameKey="key" innerRadius={inner} outerRadius={outer} isAnimationActive={false} onClick={onPick ? (_entry: unknown, index: number) => onPick(index) : undefined}>

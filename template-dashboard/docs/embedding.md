@@ -168,6 +168,20 @@ export function DashboardPage({ id, theme, language }: { id: string; theme: stri
 - In a narrow cell a description badge narrows first, then the buttons wrap onto more rows, and in a cell narrower than about 18 rem (a small cell on a phone) the buttons take a row of their own under the title. Keep a cell to three or four buttons: in a small cell on a phone the body gives the header the room it needs.
 - A chart widget already has its own "Show data" button, which shows its values as a table; an action that only shows the same values duplicates it.
 
+## Marks the product opens
+
+A chart can send a click on one of its marks to the product, for example to show the rows behind one bar. Set `drill_down` to `host` in the render of a `cartesian_chart`, `pie_chart`, `treemap_chart` or `heatmap`, and pass `onMarkPick` to `<Dashboard>`. The chart then draws its marks as clickable and draws no "Show data" button. Each pick calls `onMarkPick` with the place (`dashboardId`, `widgetId` and `role`, as for `cellActions`), the `mark` and the `answer`.
+
+```tsx
+<Dashboard root={dashboards} dashboardId={id} theme={theme} language={language} onMarkPick={({ widgetId, mark, answer }) => openRows(widgetId, mark, answer)} />
+```
+
+- `mark.row` is the index of the row of the chart's values table, the table the data view shows: a category or x place, a slice, a tile or a heatmap tile.
+- `mark.series` is the index of the delivered series, when the mark is one series' own: a bar or a scatter point. A click on the band of a category, off any bar, sends no `series`.
+- `answer` is the host answer that the chart drew its data from, the response its transform read. The product finds the row behind the mark in that answer, with no cache of its own and no risk of a newer answer than the one drawn. A chart with no request has no `answer`.
+- A treemap tile and a heatmap tile are buttons named by their label and value, so Tab and Enter pick them. On a cartesian or pie chart, Tab focuses the chart, the arrow keys move the tooltip, and Enter or Space picks the mark under it.
+- Without `onMarkPick`, a pick goes nowhere. An `onMarkPick` that throws, or returns a promise that rejects, writes one console line and changes nothing else. A new function on every render is fine: no cell runs again, and the newest one is called.
+
 ## Variables
 
 The product owns its variables, such as a period: the dashboard JSON declares none. A request names the variables it depends on, and the product passes their values through the `variables` input of `<Dashboard>`:

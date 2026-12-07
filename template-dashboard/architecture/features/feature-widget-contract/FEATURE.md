@@ -628,7 +628,9 @@ The system **MUST** ship the `widgets` extension type `gts.frontx.mfes.ext.exten
 
 - [ ] `p1` - **ID**: `cpt-frontx-dashboard-dod-widget-contract-domain`
 
-The system **MUST** ship the `widgets` domain instance `gts.frontx.mfes.ext.domain.v1~frontx.dashboard.mfe.widgets.v1` with `sharedProperties` theme, language and overlay container, `actions` `mount_ext` and `unmount_ext`, `extensionsActions` `render_widget`, `extensionsTypeId` the `widget_ext` extension type, `defaultActionTimeout` 30000 ms, and both lifecycle-stage lists empty. The domain has no `route`: generated extensions are not routed.
+The system **MUST** ship the `widgets` domain instance `gts.frontx.mfes.ext.domain.v1~frontx.dashboard.mfe.widgets.v1` with `sharedProperties` theme, language and overlay container, `actions` `mount_ext`, `unmount_ext` and `pick_mark`, `extensionsActions` `render_widget`, `extensionsTypeId` the `widget_ext` extension type, `defaultActionTimeout` 30000 ms, and both lifecycle-stage lists empty. The domain has no `route`: generated extensions are not routed.
+
+`pick_mark` (`gts.frontx.mfes.comm.action.v1~frontx.dashboard.mfe.pick_mark.v1~`, a bundle schema the root registers at start) is the one action a widget sends to the domain: a chart whose render sets `drill_down` to `host` sends it when a viewer picks one of its marks. Its payload is `{subject, mark}`: `subject` is the widget's own generated extension, and `mark` is `{row, series?}`, the row of the chart's values table the mark stands for and, for a mark of one series (a bar or a scatter point), the index of the delivered series. The root hands the pick to the host's `onMarkPick` with the cell or larger view the extension runs for and the host answer the chart drew.
 
 **Instance**:
 
@@ -642,7 +644,8 @@ The system **MUST** ship the `widgets` domain instance `gts.frontx.mfes.ext.doma
   ],
   "actions": [
     "gts.frontx.mfes.comm.action.v1~frontx.mfes.ext.mount_ext.v1~",
-    "gts.frontx.mfes.comm.action.v1~frontx.mfes.ext.unmount_ext.v1~"
+    "gts.frontx.mfes.comm.action.v1~frontx.mfes.ext.unmount_ext.v1~",
+    "gts.frontx.mfes.comm.action.v1~frontx.dashboard.mfe.pick_mark.v1~"
   ],
   "extensionsActions": [
     "gts.frontx.mfes.comm.action.v1~frontx.dashboard.mfe.render_widget.v1~"
@@ -712,7 +715,7 @@ A widget's entry **MUST** be a plain instance of the FrontX entry type `gts.fron
 The template's choices for the entry fields:
 - `requiredProperties`: theme and language. Each widget maps the host theme id to the light or dark scope of `@gears-frontx/ui-kit` and follows a theme switch without a request. The language value is the widget's `locale`: it formats values, numbers and dates for the host language. The wording a widget owns (its cannot-be-shown state, its empty states, the default chart name) is English: the renderer gets only `locale`, the shadow-root container and the payload, with the cell's title but no text table, so a widget's own words do not follow the host language yet (gears-frontx-templates#105).
 - `actions`: `render_widget`, the one extension action the domain sends to its widgets, so only entries that handle it are admitted. `markdown_card` lists it too, although it never receives `data`.
-- `domainActions`: empty. Widgets make no requests and send no action to the domain.
+- `domainActions`: empty, except `pick_mark` for the charts that take `drill_down` `host` (`cartesian_chart`, `pie_chart`, `treemap_chart`, `heatmap`). Widgets make no requests.
 - `manifest`: the manifest of the entry's own widget bundle.
 - `exposedModule`: `./<widget_type>` where `<widget_type>` is the widget type segment.
 - The same entry serves a cell and the larger view.
@@ -842,7 +845,7 @@ A walkthrough with someone who did not build the template verifies the guide. A 
 - [ ] The root resolves effective traits as the RFC 7396 merge along the `$id` chain, with defaults filled; a schema missing along the type chain is a failure, never a partial result.
 - [ ] The `render_widget` action carries a single `target` (a `widget_ext` extension) and a closed payload of `{render, title?, value_format?, empty_text?, data?}`: the stamped render instance (of the render base, its `id` naming a registered render instance), the widget's title, trimmed, when it is not blank, and, for a data widget, its `value_format` (of the value_format type), its `empty_text` (1 to 160 characters) and the stamped data instance. It carries no widget id or binding.
 - [ ] The `widgets` extension type narrows `domain` to the `widgets` domain id and adds no field; a generated extension's `entry` is the entry named by the widget type's `entry` trait.
-- [ ] The `widgets` domain instance declares `sharedProperties` theme, language and overlay container, `actions` `mount_ext` and `unmount_ext`, `extensionsActions` `render_widget`, `extensionsTypeId` the `widget_ext` extension type, `defaultActionTimeout` 30000, and both lifecycle-stage lists empty.
+- [ ] The `widgets` domain instance declares `sharedProperties` theme, language and overlay container, `actions` `mount_ext`, `unmount_ext` and `pick_mark`, `extensionsActions` `render_widget`, `extensionsTypeId` the `widget_ext` extension type, `defaultActionTimeout` 30000, and both lifecycle-stage lists empty.
 - [ ] The domain and every entry refer to the FrontX theme and language ids; the root registers the template's minimal schema for each only when the type store has none under that id, and never replaces a schema already registered.
 - [ ] In each bundle's `mfe.json` the widget author writes the manifest's `id` and `remoteEntry` (an authoring input, not served); the FrontX manifest pipeline produces the served manifest's remaining fields (`metaData`, `units`, `lists`) and adds the entry's `exposeAssets` when the bundle is built.
 - [ ] A generated extension id is the `widget_ext` type followed by `UUIDv5(namespace, widget id | role | entry id)`; a stamped data id is the data type followed by `UUIDv5(namespace, widget id | role)`; a stamped render id is the render type (or the render base) followed by `UUIDv5(namespace, widget id | role | render)`; name parts are joined with `|`, in UTF-8, with ids in lowercase; ids are never persisted.

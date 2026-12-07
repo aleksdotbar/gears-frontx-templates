@@ -12,6 +12,7 @@ import {
   type DashboardFailureKind,
   type FailureReport,
   type OverlayContainerValue,
+  type PickedMark,
   type WidgetInstance,
 } from '../contract';
 import { CellFailure, SharedRequests, formOf, runBinding, type Binding, type BindingResult, type VariableValues } from './binding';
@@ -117,6 +118,16 @@ export interface CellRun {
   source?: string;
 }
 
+/** A mark a viewer picked in a cell or a larger view, as the root's pick listeners get it. */
+export interface MarkPick {
+  dashboardId: string;
+  widgetId: string;
+  role: Role;
+  mark: PickedMark;
+  /** The host answer that the drawn data came from: the response the chart's transform read. Absent for a chart with no request. */
+  answer?: unknown;
+}
+
 /** How long the root waits for a cell to take its widget's container before it sends `render_widget` anyway. */
 const PLACE_TIMEOUT_MS = 2_000;
 
@@ -206,6 +217,11 @@ export class DashboardRoot {
   private readonly given = new Map<string, { key: string; outcome: LoadOutcome }>();
   /** The cells waiting to be placed, each with the end of its wait: `dispose` ends them all. */
   private readonly placing = new Set<() => void>();
+  private readonly pickListeners = new Set<(pick: MarkPick) => void>();
+  /** The cell or larger view each generated extension runs for while a running cell holds it, so a pick it sends names its place. */
+  private readonly slots = new Map<string, Omit<MarkPick, 'mark' | 'answer'>>();
+  /** The host answer each generated extension of a chart whose drill_down is host last drew, so a pick hands it over. */
+  private readonly answers = new Map<string, unknown>();
 
   constructor({ host, entries = {}, origin = globalThis.location?.origin ?? '', bundleOrigins = [origin] }: DashboardRootOptions) {
     // Every request of the root goes through this host, so `dispose` ends them all.
@@ -229,6 +245,12 @@ export class DashboardRoot {
           if (this.leaving.delete(id)) return;
           // The root did not ask for this unmount: it is the fallback of a `render_widget` chain.
           this.renderFallbacks.get(id)?.();
+        },
+        picked: (id, mark) => {
+          const slot = this.slots.get(id);
+          if (!slot) return;
+          const answer = this.answers.has(id) ? { answer: this.answers.get(id) } : {};
+          for (const listener of [...this.pickListeners]) listener({ ...slot, mark, ...answer });
         },
       });
     } catch (error) {
@@ -258,6 +280,16 @@ export class DashboardRoot {
     if (this.disposed) return () => undefined;
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
+  }
+
+  /**
+   * Calls `listener` with each mark a viewer picks in a chart whose `drill_down` is `host`; returns the call that
+   * removes it. A disposed root keeps no listener.
+   */
+  onPick(listener: (pick: MarkPick) => void): () => void {
+    if (this.disposed) return () => undefined;
+    this.pickListeners.add(listener);
+    return () => void this.pickListeners.delete(listener);
   }
 
   /**
@@ -362,6 +394,9 @@ export class DashboardRoot {
     this.disposal.abort();
     this.refreshing?.controller.abort();
     this.listeners.clear();
+    this.pickListeners.clear();
+    this.slots.clear();
+    this.answers.clear();
     for (const end of [...this.placing]) end();
     // A widget still mounting is unregistered once its mount ended, within the mount timeout, so its unmount runs.
     const mountsEnded = Promise.all([...this.mountWaiters.keys()].map((id) => this.mountEnded(id)));
@@ -728,6 +763,7 @@ export class DashboardRoot {
       if (gone()) return;
       extensionId = id;
       this.cells.set(id, (this.cells.get(id) ?? 0) + 1);
+      this.slots.set(id, { dashboardId, widgetId: widget.id, role });
       try {
         const registers = !registry.getExtension(id);
         if (registers) await registry.registerExtension({ id, domain: WIDGETS_DOMAIN_ID, entry });
@@ -800,7 +836,11 @@ export class DashboardRoot {
         if (live && extensionId) {
           const others = (this.cells.get(extensionId) ?? 1) - 1;
           if (others > 0) this.cells.set(extensionId, others);
-          else this.cells.delete(extensionId);
+          else {
+            this.cells.delete(extensionId);
+            this.slots.delete(extensionId);
+            this.answers.delete(extensionId);
+          }
         }
         live = false;
         // A disposed root unmounted every widget already.
@@ -856,9 +896,11 @@ export class DashboardRoot {
     // The title it checked, trimmed, so the widget's accessible name has no stray spaces; a blank title sends none.
     const title = typeof widget.title === 'string' ? widget.title.trim() : '';
     let payload: Record<string, unknown> = { render, ...(title ? { title } : {}) };
+    let answer: unknown;
     try {
       const result = await data;
       if (result.dropped || !isCurrent()) return;
+      answer = result.response;
       if (binding && dataType) {
         if (result.data === null || typeof result.data !== 'object' || Array.isArray(result.data)) throw new CellFailure(`the transform result is not an object`, 'data');
         // The stamp is the data's only identity: a result that names its own GTS id or schema would register under it unchecked.
@@ -897,6 +939,9 @@ export class DashboardRoot {
     }
     if (!isCurrent()) return;
     this.renderFallbacks.set(id, () => fellBack('the render_widget chain ended in fallback or timed out'));
+    // The answer goes with the payload that draws from it, so a pick names the data its mark stands on.
+    if (render.drill_down === 'host' && answer !== undefined) this.answers.set(id, answer);
+    else this.answers.delete(id);
     registry.executeActionsChain({
       action: { type: RENDER_WIDGET_ACTION_ID, target: id, payload },
       fallback: { action: { type: registry.typeSystem.resolveUnmountExtActionId(), target: WIDGETS_DOMAIN_ID, payload: { subject: id, history: 'none' } } },

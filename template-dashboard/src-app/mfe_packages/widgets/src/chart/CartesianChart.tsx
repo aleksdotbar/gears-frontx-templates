@@ -1,6 +1,6 @@
 import { Area, Bar, CartesianGrid, ComposedChart, LabelList, Line, ReferenceLine, Scatter, ScatterChart, Text, XAxis, YAxis, ZAxis, getNiceTickValues, usePlotArea, useYAxisScale, type LabelProps, type TextProps } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@gears-frontx/ui-kit';
-import type { RenderWidgetPayload, ValueFormat } from '@gears-frontx/frontx-dashboard-root/contract';
+import type { PickedMark, RenderWidgetPayload, ValueFormat } from '@gears-frontx/frontx-dashboard-root/contract';
 
 import { compoundDurationUnitOf, formatShare, formatValue, textOf, nonFiniteProblemOf } from '../format';
 import { legendOf, seriesColor } from './legend';
@@ -9,7 +9,7 @@ import { dateFormatOf, timeOf as timeOfText } from '../time';
 import { accessibleNameOf, DEFAULT_WIDGET_TEXTS, ValuesText, WidgetCannotBeShown, WidgetEmpty, type WidgetTexts } from '../states';
 import type { CartesianData, CartesianRender, CartesianSeriesData, CartesianSeriesOption, ReferenceLineOption } from '../types';
 import styles from '../widgets.module.css';
-import { ChartShell } from './ChartShell';
+import { carriedMark, ChartShell, KeyboardPick } from './ChartShell';
 import { charsIn, cutLabel, FILL, MIN_LABEL_CHARS, pickIndexOf, TICK, TICK_CHAR_WIDTH, TICK_TEXT_HEIGHT, tickTextWidth } from './chrome';
 import type { ValuesTable } from './DataView';
 import { isCompact, isLaidOut, useElementSize } from './size';
@@ -523,6 +523,7 @@ export function CartesianChart({
   texts = DEFAULT_WIDGET_TEXTS,
   label: labelProp,
   container,
+  pick: sendPick,
 }: {
   payload: RenderWidgetPayload<CartesianRender, CartesianData>;
   locale?: string;
@@ -530,8 +531,11 @@ export function CartesianChart({
   /** The chart's accessible name; `texts.chart` when the cell gives none. */
   label?: string;
   container?: HTMLElement | ShadowRoot | null;
+  /** Sends a picked mark to the host; used only when `drill_down` is `host`. */
+  pick?: (mark: PickedMark) => void;
 }) {
   const { render, data: delivered, value_format } = payload;
+  const pick = render.drill_down === 'host' ? sendPick : undefined;
   const label = accessibleNameOf(labelProp, payload.title, texts.chart);
   // A cap of no fraction digits (`decimals` 0 like `max_decimals` 0) draws whole ticks only on the primary value
   // axis, so no two labels round to one number.
@@ -865,6 +869,7 @@ export function CartesianChart({
       <div ref={measure} className={styles.fill} role="figure" aria-label={label}>
         <ChartShell
           drillDown={render.drill_down === true}
+          pick={pick}
           laidOut={laidOut}
           table={table}
           label={texts.dataOf(label)}
@@ -875,6 +880,7 @@ export function CartesianChart({
           draw={(onPick) => (
             <ChartContainer config={config} style={FILL}>
               <ScatterChart margin={{ top: 8, right: 8, bottom: 0, left: firstOverhang }}>
+                {pick ? <KeyboardPick markOf={carriedMark} /> : null}
                 <CartesianGrid />
                 <XAxis type="number" dataKey="x" name={xLabel} domain={scatterXDomain} padding={bubblePadding.x} tickLine={false} axisLine={false} allowDecimals={!xWholeTicks} {...(xWholeTicks ? { tickCount: wholeTickCountOf(xValues, undefined, xMsUnit), ...(xSecondTicks ? { ticks: xSecondTicks } : {}) } : {})} tickFormatter={(value: number) => tickText(value)} height={xAxisHeight(longestXText)} label={titleOf(render.x_axis?.label, 'x')} {...xTick} />
                 {/* A log axis keeps the ticks of its own scale, which can be fractional: exempt from the whole-tick promise, so no explicit ticks are built for it. */}
@@ -958,7 +964,7 @@ export function CartesianChart({
                       onPick
                         ? (entry: { payload?: { row?: unknown } }) => {
                             const row = Number(entry?.payload?.row);
-                            if (Number.isInteger(row)) onPick(row);
+                            if (Number.isInteger(row)) onPick(row, index);
                           }
                         : undefined
                     }
@@ -1188,6 +1194,7 @@ export function CartesianChart({
     <div ref={measure} className={styles.fill} role="figure" aria-label={label}>
       <ChartShell
         drillDown={render.drill_down === true}
+        pick={pick}
         laidOut={laidOut}
         table={table}
         label={texts.dataOf(label)}
@@ -1217,6 +1224,15 @@ export function CartesianChart({
                   : undefined
               }
             >
+              {/* The tooltip of the composed chart stands on a whole row, never on one series. */}
+              {pick ? (
+                <KeyboardPick
+                  markOf={(point) => {
+                    const row = rows.indexOf(point as Row);
+                    return row >= 0 ? { row } : null;
+                  }}
+                />
+              ) : null}
               <CartesianGrid vertical={horizontal} horizontal={!horizontal} />
               {horizontal ? (
                 <YAxis
@@ -1333,7 +1349,15 @@ export function CartesianChart({
                         fill={`var(--color-${key})`}
                         radius={option?.stack_group ? 0 : horizontal ? [0, 3, 3, 0] : [3, 3, 0, 0]}
                         isAnimationActive={false}
-                        onClick={onPick ? (_entry: unknown, barIndex: number) => onPick(barIndex) : undefined}
+                        onClick={
+                          onPick
+                            ? (_entry: unknown, barIndex: number, event?: { stopPropagation?: () => void }) => {
+                                // The bar names its series: the click on the band behind it must not pick the whole row after it.
+                                event?.stopPropagation?.();
+                                onPick(barIndex, index);
+                              }
+                            : undefined
+                        }
                       >
                         {/* The label shows the delivered value, also where the bar stands at its share of a percent stack. */}
                         {showValues ? (

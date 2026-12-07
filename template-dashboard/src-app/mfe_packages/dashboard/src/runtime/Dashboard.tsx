@@ -4,7 +4,7 @@ import { intlLocaleOf, kitScopeOf, type DashboardCell, type DashboardLayout, typ
 import { DashboardArea, DEFAULT_DASHBOARD_TEXTS, type DashboardTexts } from '../DashboardArea';
 import { CellFrame, DEFAULT_FRAME_TEXTS, isIcon, isNoIcon, StateBody, useRetryFocus, type CellAction, type CellState, type FrameTexts } from '../frame/CellFrame';
 import { readValue, SharedRequests, UNREADABLE, variablesOfBinding, type VariableValues } from './binding';
-import type { CellRun, DashboardRoot, LoadOutcome } from './DashboardRoot';
+import type { CellRun, DashboardRoot, LoadOutcome, MarkPick } from './DashboardRoot';
 import type { Role } from './ids';
 import { escapeControls, firstLineOf, slotOf } from './register';
 
@@ -82,6 +82,14 @@ export interface DashboardProps {
    * `onCaughtError` on its root.
    */
   cellActions?: (target: CellActionTarget) => readonly CellAction[];
+  /**
+   * Gets each mark a viewer picks in a chart whose render sets `drill_down` to `host`, with the cell or larger view it
+   * came from and the host answer the chart drew. What follows (a view of the rows behind the mark, a navigation) is
+   * the host's. A call that throws, or returns a promise that rejects, writes one console line and changes nothing
+   * else; a new function on every render re-runs no cell, and the newest one is called. A pick while it is absent goes
+   * nowhere.
+   */
+  onMarkPick?: (pick: MarkPick) => void;
 }
 
 /** What the host's `cellActions` is asked about: one framed cell, or one open larger view. */
@@ -132,7 +140,7 @@ function callHost(name: string, call: () => unknown): void {
   }
 }
 
-export function Dashboard({ root, dashboardId, theme, language, texts, variables, overlayContainer, onFailure, cellActions }: DashboardProps) {
+export function Dashboard({ root, dashboardId, theme, language, texts, variables, overlayContainer, onFailure, cellActions, onMarkPick }: DashboardProps) {
   // The values are on the domain before any cell mounts: a layout effect runs before the cells' own effects.
   useLayoutEffect(() => root.publish(theme, language), [root, theme, language]);
   // On unmount the root keeps no element of a page the host may remove, unless another view on the root published its
@@ -142,6 +150,19 @@ export function Dashboard({ root, dashboardId, theme, language, texts, variables
     root.publishOverlayContainer(overlayContainer ?? null);
     return () => root.withdrawOverlayContainer(overlayContainer ?? null);
   }, [root, overlayContainer]);
+  // Read through a ref set in a layout effect, as `onFailure` is: the listener stays, and the newest function is called.
+  const onMarkPickNow = useRef(onMarkPick);
+  useLayoutEffect(() => {
+    onMarkPickNow.current = onMarkPick;
+  }, [onMarkPick]);
+  useEffect(
+    () =>
+      root.onPick((pick) => {
+        const call = onMarkPickNow.current;
+        if (call) callHost('onMarkPick', () => call(pick));
+      }),
+    [root],
+  );
   const [outcome, setOutcome] = useState<{ id: string; outcome: LoadOutcome }>();
   const [container, setContainer] = useState<HTMLElement | null>(null);
   const previous = useRef<string | undefined>(undefined);

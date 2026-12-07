@@ -518,6 +518,26 @@ describe('heatmap in calendar mode', () => {
   });
 });
 
+describe('heatmap with drill_down host', () => {
+  it('sends a matrix tile to the host from a click, as a named button, with no data view', async () => {
+    const user = userEvent.setup();
+    const pick = vi.fn();
+    render(<Heatmap payload={{ render: { drill_down: 'host' }, data: DATA }} label="Commits" pick={pick} />);
+    expect(screen.queryByRole('button', { name: 'Show data' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: '08:00, Mon: 9' }));
+    expect(pick.mock.calls).toEqual([[{ row: 1 }]]);
+  });
+
+  it('sends a calendar day to the host from the keyboard', async () => {
+    const user = userEvent.setup();
+    const pick = vi.fn();
+    render(<Heatmap payload={{ render: { mode: 'calendar', drill_down: 'host' }, data: DAYS }} label="Daily" pick={pick} />);
+    screen.getByRole('button', { name: 'Oct 5, 2026' }).focus();
+    await user.keyboard('{Enter}');
+    expect(pick.mock.calls).toEqual([[{ row: DAYS.rows.findIndex((day) => day.x === '2026-10-05') }]]);
+  });
+});
+
 describe('the shared date rule', () => {
   // One rule for the heatmap calendar and the cartesian time axis: a YYYY-MM-DD date of the calendar, read as its UTC midnight.
   it.each([

@@ -60,8 +60,8 @@ export class RequestFailed extends CellFailure {
   }
 }
 
-/** The outcome of a binding: the data, or nothing when the cell left before it finished. */
-export type BindingResult = { dropped: false; data: unknown } | { dropped: true };
+/** The outcome of a binding: the data and the host answer its transform read, or nothing when the cell left before it finished. */
+export type BindingResult = { dropped: false; data: unknown; response?: unknown } | { dropped: true };
 
 /** The value of each variable, by name, as the host gives it through the `variables` input. */
 export type VariableValues = Readonly<Record<string, string | number | boolean>>;
@@ -236,11 +236,11 @@ export async function runBinding({
     throw new CellFailure(`transform does not parse or check: ${reasonOf(error)}`, 'transform');
   }
   let variables: Record<string, unknown>;
+  let response: unknown;
   const form = formOf(binding);
   if (form === 'static') {
     variables = { params: (binding as { params?: object }).params ?? {} };
   } else {
-    let response: unknown;
     try {
       if (form === 'own') {
         response = await sendRequest(host, buildRequest((binding as { request: DashboardRequest }).request, values), origin);
@@ -271,7 +271,7 @@ export async function runBinding({
     variables = form === 'own' ? { response } : { response, params: (binding as { params?: object }).params ?? {} };
   }
   try {
-    return { dropped: false, data: transform.evaluate(variables) };
+    return { dropped: false, data: transform.evaluate(variables), response };
   } catch (error) {
     throw new CellFailure(`transform failed: ${reasonOf(error)}`, 'transform');
   }

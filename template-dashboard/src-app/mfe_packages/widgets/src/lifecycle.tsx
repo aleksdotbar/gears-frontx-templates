@@ -8,9 +8,11 @@ import {
   kitScopeOf,
   LANGUAGE_PROPERTY_ID,
   OVERLAY_CONTAINER_PROPERTY_ID,
+  PICK_MARK_ACTION_ID,
   RENDER_WIDGET_ACTION_ID,
   THEME_PROPERTY_ID,
   type OverlayContainerValue,
+  type PickedMark,
   type RenderWidgetPayload,
 } from '@gears-frontx/frontx-dashboard-root/contract';
 
@@ -38,6 +40,8 @@ export interface WidgetContext {
    * widget's stylesheets. Either way the overlay keeps the widget's styles.
    */
   container: HTMLElement | null;
+  /** Sends a picked mark to the `widgets` domain, for a chart whose `drill_down` is `host`. */
+  pick?: (mark: PickedMark) => void;
 }
 
 export type WidgetRenderer = (payload: RenderWidgetPayload, context: WidgetContext) => ReactNode;
@@ -146,6 +150,7 @@ function WidgetHost({
   overlayContainer,
   styled,
   render,
+  pick,
 }: {
   payload: Store<RenderWidgetPayload | undefined>;
   theme: Store<string | undefined>;
@@ -153,6 +158,7 @@ function WidgetHost({
   overlayContainer: Store<HTMLElement | null>;
   styled: Element | ShadowRoot;
   render: WidgetRenderer;
+  pick: (mark: PickedMark) => void;
 }) {
   const current = useSyncExternalStore(payload.subscribe, payload.get);
   const scope = kitScopeOf(useSyncExternalStore(theme.subscribe, theme.get));
@@ -166,7 +172,7 @@ function WidgetHost({
     <div data-theme={scope} lang={locale} className={styles.widgetRoot}>
       {current ? (
         <DrawingBoundary payload={current}>
-          <Drawn render={render} payload={current} context={{ locale, container: overlays }} />
+          <Drawn render={render} payload={current} context={{ locale, container: overlays, pick }} />
         </DrawingBoundary>
       ) : null}
       {overlayRoot ? createPortal(layer, overlayRoot) : layer}
@@ -185,6 +191,9 @@ export function createWidgetLifecycle(render: WidgetRenderer): MfeEntryLifecycle
   // life, and an extension registered again (a dashboard left and opened again) comes with a new bridge.
   let registeredOn: ChildMfeBridge | undefined;
   let unsubscribe: (() => void)[] = [];
+  // A bridge that is not active hands nothing over, so a pick after an unmount goes nowhere.
+  const pick = (mark: PickedMark) =>
+    registeredOn?.executeActionsChain({ action: { type: PICK_MARK_ACTION_ID, target: registeredOn.extDomainId, payload: { subject: registeredOn.extensionId, mark } } });
 
   return {
     mount(container: Element | ShadowRoot, bridge: ChildMfeBridge) {
@@ -217,7 +226,7 @@ export function createWidgetLifecycle(render: WidgetRenderer): MfeEntryLifecycle
         container.prepend(tokens);
       }
       root = createRoot(container);
-      root.render(<WidgetHost payload={payload} theme={theme} language={language} overlayContainer={overlayContainer} styled={container} render={render} />);
+      root.render(<WidgetHost payload={payload} theme={theme} language={language} overlayContainer={overlayContainer} styled={container} render={render} pick={pick} />);
     },
     unmount() {
       // A remount shows nothing until the root sends its next render_widget, never the last mount's payload.
