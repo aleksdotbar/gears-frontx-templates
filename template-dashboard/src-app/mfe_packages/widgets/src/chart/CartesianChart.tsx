@@ -1271,6 +1271,8 @@ export function CartesianChart({
                 <ZAxis key={`z${index}`} zAxisId={`z${index}`} type="number" dataKey={`z${index}`} name={sizeLabel} domain={[0, bubbles.largest]} range={[0, bubbles.largest]} />
               ))}
               <ChartTooltip
+                // INVARIANT: the tooltip and the pick read the axis the tooltip names, axis 0 by default; a horizontal chart's categories stand on CATEGORY_AXIS.
+                axisId={horizontal ? CATEGORY_AXIS : undefined}
                 content={(props) => (
                   <ChartTooltipContent
                     {...props}

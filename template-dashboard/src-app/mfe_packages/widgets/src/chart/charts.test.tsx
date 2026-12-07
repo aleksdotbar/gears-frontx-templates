@@ -799,6 +799,24 @@ describe('cartesian_chart', () => {
     expect(await within(region).findByText('Tue', { selector: '[aria-current="true"]' })).toBeTruthy();
   });
 
+  it('names in the tooltip and picks on a click the horizontal bar under the pointer, whatever its horizontal place', async () => {
+    // The 320 px tall chart gives its three categories a band each between the top margin and the value axis.
+    const cases = [
+      { clientX: 560, clientY: 40, category: 'Mon' },
+      { clientX: 120, clientY: 250, category: 'Wed' },
+    ];
+    for (const { clientX, clientY, category } of cases) {
+      const { container, unmount } = render(<CartesianChart payload={{ render: { ...RENDER, orientation: 'horizontal', drill_down: true }, data: DATA }} label="Orders per day" />);
+      const wrapper = container.querySelector('.recharts-wrapper')!;
+      fireEvent.mouseMove(wrapper, { clientX, clientY, pageX: clientX, pageY: clientY });
+      await waitFor(() => expect(container.querySelector('.recharts-tooltip-wrapper')?.textContent, `should name the bar at y ${clientY}`).toContain(category));
+      fireEvent.click(wrapper, { clientX, clientY, pageX: clientX, pageY: clientY });
+      const region = await screen.findByRole('region', { name: 'Data of Orders per day' });
+      expect(await within(region).findByText(category, { selector: '[aria-current="true"]' }), `should pick the bar at y ${clientY}`).toBeTruthy();
+      unmount();
+    }
+  });
+
   it('drops a pick when new values arrive, so no other point is opened in its place', async () => {
     const user = userEvent.setup();
     const scatter = (y: number): CartesianData => ({ series: [{ name: 'A', points: [{ x: 1, y }, { x: 2, y: 3 }] }] });
