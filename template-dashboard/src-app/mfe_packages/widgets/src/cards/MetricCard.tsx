@@ -198,8 +198,9 @@ function Comparison(props: ComparisonProps) {
 
 /**
  * The `metric_card` widget: one headline value, an optional trend against `previous_value`, and an optional sparkline.
- * A null value is the empty state, or with `null_value` `dash` a hyphen headline, hidden from assistive technology and
- * named there by the empty text, with the caption, the sparkline and the link, and no trend or comparison.
+ * An absent value is the empty state. A null value is the empty state too, or with `null_value` `dash` a hyphen
+ * headline, hidden from assistive technology and named there by the empty text, with the caption, the sparkline and
+ * the link, and no trend or comparison.
  * The cell's `label` and `container` are accepted like every widget takes them, but a card draws no overlay and its
  * numbers and words are its own text, so it uses neither.
  */
@@ -220,8 +221,8 @@ export function MetricCard({
   if (!data) return <WidgetCannotBeShown texts={texts} problem="metric_card: no data" />;
   const nonFinite = nonFiniteProblemOf('metric_card', payload);
   if (nonFinite) return <WidgetCannotBeShown texts={texts} problem={nonFinite} />;
-  const value = data.value;
-  if (value === null && render.null_value !== 'dash') return <WidgetEmpty texts={texts} text={payload.empty_text} />;
+  const value = data.value ?? null;
+  if (data.value === undefined || (value === null && render.null_value !== 'dash')) return <WidgetEmpty texts={texts} text={payload.empty_text} />;
 
   // The headline shows the unit word as its own piece, so the number is formatted without it.
   const unit = value_format?.value_type === 'number' && value !== null ? value_format.unit_label : undefined;

@@ -132,6 +132,14 @@ describe('a null metric with null_value dash', () => {
     expect(screen.queryByText('Open incidents')).toBeNull();
   });
 
+  it.each([{}, { null_value: 'empty' as const }, { null_value: 'dash' as const }])('shows the empty state for data with no value with the render %j', (extra) => {
+    const { value: _value, ...noValue } = data;
+    const { container } = render(<MetricCard payload={{ render: { ...render_, ...extra }, data: noValue, empty_text: TEXT }} />);
+    expect(screen.getByText(TEXT)).toBeTruthy();
+    expect(container.querySelector('strong')).toBeNull();
+    expect(screen.queryByText('Open incidents')).toBeNull();
+  });
+
   it('shows a number with its trend under null_value dash', () => {
     const { container } = render(<MetricCard payload={{ render: { null_value: 'dash' }, data: { value: 5, previous_value: 4 } }} />);
     expect(container.querySelector('strong')!.textContent).toBe('5');

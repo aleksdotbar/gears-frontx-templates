@@ -1599,6 +1599,27 @@ describe('effective traits', () => {
   });
 });
 
+// The metric_card data type on the real store: a result with no value is the widget's empty state, not a failed cell.
+describe('the metric_card data type', () => {
+  const METRIC_DATA = 'gts.frontx.dashboard.widget_data.widget_data.v1~frontx.dashboard.widget_data.metric_card.v1~';
+  const problemOf = problemOfFor(METRIC_DATA, 'b2');
+
+  it.each([
+    ['a value with its trend, reference and sparkline', { value: 3, previous_value: 2, reference_value: 4, sparkline: [1, null, 3] }],
+    ['a null value', { value: null }],
+    ['no value', {}],
+  ])('takes %s', (_name, data) => {
+    expect(problemOf(data)).toBeNull();
+  });
+
+  it.each([
+    ['a string value', { value: '3' }, /\/value is not of type/],
+    ['a field it does not declare', { value: 1, trend: 'up' }, /unevaluated property/i],
+  ])('fails %s', (_name, data, reason) => {
+    expect(problemOf(data)).toMatch(reason);
+  });
+});
+
 // The radial_progress data type on the real store: what a transform result must carry, as the root registers it.
 describe('the radial_progress data type', () => {
   const RADIAL_DATA = 'gts.frontx.dashboard.widget_data.widget_data.v1~frontx.dashboard.widget_data.radial_progress.v1~';
