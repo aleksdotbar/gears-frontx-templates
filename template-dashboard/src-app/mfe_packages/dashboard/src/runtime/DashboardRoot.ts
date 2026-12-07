@@ -177,6 +177,24 @@ const originOf = (address: string): string[] => {
   }
 };
 
+/**
+ * `next` with each widget, larger view and the requests that JSON-equal their counterpart in `before` taken from
+ * `before`: a cell keeps its run while its widget object and the requests stay the same objects.
+ */
+function keepUnchanged(next: Dashboard, before: Dashboard): Dashboard {
+  const widgets = new Map<string, { text: string; widget: WidgetInstance }>();
+  for (const cell of before.layout.cells) {
+    for (const widget of [cell.widget, cell.larger_view]) if (widget) widgets.set(widget.id, { text: JSON.stringify(widget), widget });
+  }
+  const kept = (widget: WidgetInstance) => {
+    const was = widgets.get(widget.id);
+    return was?.text === JSON.stringify(widget) ? was.widget : widget;
+  };
+  const cells = next.layout.cells.map((cell) => ({ ...cell, widget: kept(cell.widget), ...(cell.larger_view ? { larger_view: kept(cell.larger_view) } : {}) }));
+  const sameRequests = next.requests !== undefined && JSON.stringify(next.requests) === JSON.stringify(before.requests);
+  return { ...next, ...(sameRequests ? { requests: before.requests } : {}), layout: { ...next.layout, cells } };
+}
+
 export class DashboardRoot {
   readonly types: TypeSystemPlugin;
   /** Absent when the registry rejected the `widgets` domain: a failed start, with no exit. */
@@ -294,9 +312,10 @@ export class DashboardRoot {
 
   /**
    * Reads the served file again; each shown `Dashboard` then loads its dashboard from the new definitions and redraws
-   * it, and one whose definition is unchanged keeps its cells as they are. A generated extension already registered
-   * mounts the code it loaded, which is not loaded again; a cell with a new generated extension (a new widget, or a
-   * widget whose type changed) loads its own copy of the code, even when another cell already loaded that type. A
+   * it, and one whose definition is unchanged keeps its cells as they are. In a changed one, a cell whose widget, failure
+   * and the dashboard's requests are unchanged keeps its run and its drawn widget. A generated extension already
+   * registered mounts the code it loaded, which is not loaded again; a cell with a new generated extension (a new widget,
+   * or a widget whose type changed) loads its own copy of the code, even when another cell already loaded that type. A
    * dashboard missing from the new file shows its cannot-be-shown state, as on a first load.
    *
    * On any failure (the file request, the base file the type store rejects, a base type defined otherwise than the
@@ -519,17 +538,19 @@ export class DashboardRoot {
     if (!outcome.ok) return fail(outcome.problem, 'dashboard');
     if (this.disposed) return fail(DISPOSED);
     // Each failed widget is reported once, by its cell, when the cell runs. The cells run the copies read on load.
-    const loaded: LoadOutcome = { ok: true, dashboard: outcome.dashboard, failed: outcome.failed };
-    // A load after a refresh that left this dashboard as it was gives the outcome given before, so its cells stay.
+    let loaded: Extract<LoadOutcome, { ok: true }> = { ok: true, dashboard: outcome.dashboard, failed: outcome.failed };
+    // A load after a refresh that left this dashboard as it was gives the outcome given before, so its cells stay; one
+    // that changed it keeps the widgets and the requests it left as they were, so only the changed cells run again.
     let key: string;
+    const before = this.given.get(dashboardId);
     try {
       key = JSON.stringify([outcome.dashboard, [...outcome.failed]]);
+      if (before?.key === key) return before.outcome;
+      if (before?.outcome.ok) loaded = { ...loaded, dashboard: keepUnchanged(outcome.dashboard, before.outcome.dashboard) };
     } catch {
       // A dashboard from an in-code host that JSON cannot write is given as new each time.
       return loaded;
     }
-    const before = this.given.get(dashboardId);
-    if (before?.key === key) return before.outcome;
     this.given.set(dashboardId, { key, outcome: loaded });
     return loaded;
   }

@@ -2163,9 +2163,36 @@ describe('refresh and dispose of the root', () => {
     file = fileOf([9, 8, 10]);
     await act(async () => expect(await root.refresh()).toEqual({ ok: true }));
     await waitFor(() => expect(values(container)).toEqual(['value 9', 'value 8', 'value 10']), { timeout: 5000 });
-    // The two cells shown before mount their loaded code again; only the new cell's extension loads its own.
+    // The edited cell mounts its loaded code again and the unchanged one stays; only the new cell's extension loads its own.
     expect(counts.loaded).toBe(loadedBefore + 1);
+    expect(counts.unmounted).toBe(1);
     expect(root.version).toBe(2);
+  }, 15_000);
+
+  it('keeps the cells of the widgets a refresh left as they were mounted, with no new request, when a cell is edited and another is put first', async () => {
+    const requests = { outcomes: { method: 'GET', path: '/api/demo/ci/outcomes' } };
+    const fileWith = (cells: unknown[]): ServedFile => ({ ...DEMO_SERVED_FILE, instances: [...DEMO_SERVED_FILE.instances, { id: EDITED_ID, title: 'Edited', requests, layout: { cells } }] });
+    const own = cellOf('c0a0', { request: { method: 'GET', path: '/api/demo/teams/goals' }, transform: "{'value': response.value}" });
+    const fromShared = cellOf('c0a1', { source: 'outcomes', transform: "{'value': response.value}" });
+    const edited = (value: number) => cellOf('c0a2', { params: {}, transform: `{'value': ${value}}` });
+    let file = fileWith([own, fromShared, edited(7)]);
+    const sent: string[] = [];
+    const host: DashboardHost = {
+      loadFile: async () => file,
+      request: async (request) => (sent.push(request.path), { value: request.path.includes('goals') ? 1 : 2 }),
+    };
+    const { counts, entries: withCounts } = counting();
+    const root = new DashboardRoot({ host, entries: withCounts, origin: 'http://localhost' });
+    const { container } = render(<Dashboard root={root} dashboardId={EDITED_ID} theme="light" language="en" />);
+    await waitFor(() => expect(values(container)).toEqual(['value 1', 'value 2', 'value 7']), { timeout: 5000 });
+    sent.length = 0;
+    file = fileWith([cellOf('c0a3', { params: {}, transform: "{'value': 5}" }), own, fromShared, edited(9)]);
+    await act(async () => expect(await root.refresh()).toEqual({ ok: true }));
+    await waitFor(() => expect(values(container)).toEqual(['value 5', 'value 1', 'value 2', 'value 9']), { timeout: 5000 });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Only the edited cell left and came back; the cells on the own and the shared request kept their drawn widgets.
+    expect(counts.unmounted).toBe(1);
+    expect(sent).toEqual([]);
   }, 15_000);
 
   it('keeps the last good definitions drawn when a refresh fails, reports the problem, and takes the next good one', async () => {

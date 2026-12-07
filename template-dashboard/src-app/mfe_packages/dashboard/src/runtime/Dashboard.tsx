@@ -359,8 +359,10 @@ function LoadedDashboard({
   reportLayout: ReportLayout;
   cellActions: DashboardProps['cellActions'];
 }) {
-  // One set of held shared answers per shown dashboard; it goes with the dashboard.
-  const shared = useMemo(() => new SharedRequests(loaded.dashboard.requests ?? {}, root.host, root.origin), [loaded, root]);
+  // One set of held shared answers per shown dashboard and requests: a refresh that leaves the requests as they were
+  // gives the same requests object (the root's load keeps it), so the answers stay held and no cell runs again for them.
+  const { requests } = loaded.dashboard;
+  const shared = useMemo(() => new SharedRequests(requests ?? {}, root.host, root.origin), [requests, root]);
   const plain = given !== null && typeof given === 'object' ? given : NO_VALUES;
   const names = namesOf(plain);
   // Values whose names cannot be listed are unreadable as a whole, and every such object is the same unreadable
@@ -370,23 +372,25 @@ function LoadedDashboard({
   const valuesKey = names === undefined ? 'unreadable' : keyOfValues(values, names);
   // `valuesKey` stands for `values`.
   const current = useMemo(() => values, [valuesKey]);
-  // The running cells and larger views by slot; a closed larger view has none.
+  // The running cells and larger views by widget id, unique on a dashboard that passed the layout checks; a closed
+  // larger view has none.
   const runs = useRef(new Map<string, CellRun>()).current;
   // Every shared request a live cell or a larger view names is sent once per built request, as soon as the values are
   // known, not on the first widget that asks. At load that covers every cell and larger view, open or closed; on a
   // variable change only the slots with a live run (an open cell or an open larger view), so a closed larger view asks
   // for the new values when it opens. A slot that failed its registration, or whose run has ended (a fallback), sends
   // nothing. The cells' own effects run first, so a run ended before this commit is skipped.
-  // The held answers last prefetched for: a new `loaded` or `root` builds new ones without a remount, and that is a load again.
+  // The held answers last prefetched for: new requests or a new `root` build new ones without a remount, and that is a
+  // load again.
   const prefetched = useRef<SharedRequests | null>(null);
   useEffect(() => {
     const atLoad = prefetched.current !== shared;
     prefetched.current = shared;
     loaded.dashboard.layout.cells.forEach((cell, index) => {
       for (const [widget, role] of [[cell.widget, 'cell'], [cell.larger_view, 'larger_view']] as const) {
-        const slot = slotOf(index, role);
-        const run = runs.get(slot);
-        if (!widget || loaded.failed.has(slot) || run?.ended() || (!atLoad && !run)) continue;
+        if (!widget) continue;
+        const run = runs.get(widget.id);
+        if (loaded.failed.has(slotOf(index, role)) || run?.ended() || (!atLoad && !run)) continue;
         const source = (root.bindingOf(widget, undefined) as { source?: unknown } | undefined)?.source;
         if (typeof source === 'string' && shared.has(source)) void shared.get(source, current).catch(() => undefined);
       }
@@ -397,8 +401,8 @@ function LoadedDashboard({
   // request it first drops the held failed answer, then re-runs every live run on that same shared request whose
   // request failed or that still waits on the dropped answer (a cell still mounting has not reported it yet), so the
   // request goes out once for all of them and each shows the new answer. A run with a good answer is left alone.
-  const retry = (slotId: string) => {
-    const run = runs.get(slotId);
+  const retry = (widgetId: string) => {
+    const run = runs.get(widgetId);
     if (!run?.requestFailed()) return;
     const { source } = run;
     const dropped = source === undefined ? undefined : shared.forgetFailure(source, current);
@@ -468,7 +472,6 @@ function useWidget(
   shared: SharedRequests,
   values: VariableValues,
   runs: Map<string, CellRun>,
-  slotId: string,
   report: Report,
   forgetReport: ForgetReport,
 ) {
@@ -500,13 +503,13 @@ function useWidget(
       },
     });
     run.current = cell;
-    runs.set(slotId, cell);
+    runs.set(widget.id, cell);
     return () => {
       run.current = undefined;
-      if (runs.get(slotId) === cell) runs.delete(slotId);
+      if (runs.get(widget.id) === cell) runs.delete(widget.id);
       cell.leave();
     };
-  }, [root, dashboardId, widget, role, failure, shared, runs, slotId, forgetReport]);
+  }, [root, dashboardId, widget, role, failure, shared, runs, forgetReport]);
   // The slot's kept failure goes with the slot: once it has left, nothing on screen carries it. A layout effect, so
   // the forget runs in the mutation phase of the commit the leave happens in: the parent's flush of that commit,
   // which the first arrival of `onFailure` can bring, must not send the report of a slot that is already gone. The
@@ -586,12 +589,12 @@ function Cell({
   texts: FrameTexts;
   container: HTMLElement | null;
   runs: Map<string, CellRun>;
-  retry: (slotId: string) => void;
+  retry: (widgetId: string) => void;
   report: Report;
   forgetReport: ForgetReport;
   cellActions: DashboardProps['cellActions'];
 }) {
-  const { state, slot, retryable, loader } = useWidget(root, dashboardId, cell.widget, 'cell', failed.get(slotOf(index, 'cell')), shared, values, runs, slotOf(index, 'cell'), report, forgetReport);
+  const { state, slot, retryable, loader } = useWidget(root, dashboardId, cell.widget, 'cell', failed.get(slotOf(index, 'cell')), shared, values, runs, report, forgetReport);
   const [open, setOpen] = useState(false);
   // What the open larger view shows, for the host's actions on it.
   const [largerState, setLargerState] = useState<CellState>('loading');
@@ -616,7 +619,7 @@ function Cell({
       container={container}
       state={state === 'placing' ? 'shown' : state}
       texts={texts}
-      onRetry={retryable ? () => retry(slotOf(index, 'cell')) : undefined}
+      onRetry={retryable ? () => retry(cell.widget.id) : undefined}
       actions={actions}
       largerView={
         larger
@@ -636,7 +639,6 @@ function Cell({
                   values={values}
                   texts={texts}
                   runs={runs}
-                  slotId={slotOf(index, 'larger_view')}
                   retry={retry}
                   report={report}
                   forgetReport={forgetReport}
@@ -665,7 +667,6 @@ function LargerView({
   values,
   texts,
   runs,
-  slotId,
   retry,
   report,
   forgetReport,
@@ -681,20 +682,19 @@ function LargerView({
   values: VariableValues;
   texts: FrameTexts;
   runs: Map<string, CellRun>;
-  slotId: string;
-  retry: (slotId: string) => void;
+  retry: (widgetId: string) => void;
   report: Report;
   forgetReport: ForgetReport;
   /** Told what the larger view shows, for the host's actions on it. */
   onState: (state: CellState) => void;
 }) {
-  const { state, slot, retryable, loader } = useWidget(root, dashboardId, widget, 'larger_view', failure, shared, values, runs, slotId, report, forgetReport);
+  const { state, slot, retryable, loader } = useWidget(root, dashboardId, widget, 'larger_view', failure, shared, values, runs, report, forgetReport);
   const shown = state === 'placing' ? 'shown' : state;
   const asked = targetStateOf(state);
   // A layout effect, so the relay lands before paint: the header's actions must not describe a body that is no longer displayed.
   useLayoutEffect(() => onState(asked), [asked, onState]);
   // Inside the dialog too, a retry keeps focus in place: on this wrapper while it loads, then on the new button or here.
-  const focus = useRetryFocus(shown, retryable ? () => retry(slotId) : undefined);
+  const focus = useRetryFocus(shown, retryable ? () => retry(widget.id) : undefined);
   return (
     <div ref={focus.wrapper} tabIndex={-1} style={SLOT}>
       <StateBody state={shown} texts={texts} onRetry={focus.retry} title={title} retryRef={focus.button}>
