@@ -25,7 +25,7 @@ import {
   TooltipTrigger,
 } from '@gears-frontx/ui-kit';
 
-import type { CardSize, CellFailureKind, DescriptionDisplay, TitleOverflow } from '../contract';
+import type { CardSize, CellFailureKind, DescriptionDisplay, NarrowActions, TitleOverflow } from '../contract';
 import { escapeControls, firstLineOf } from '../runtime/register';
 import styles from './frame.module.css';
 
@@ -447,6 +447,7 @@ export function CellFrame({
   description,
   descriptionDisplay = 'line',
   cardSize = 'sm',
+  narrowActions = 'own_row',
   container,
   state,
   failure,
@@ -475,6 +476,11 @@ export function CellFrame({
   descriptionDisplay?: DescriptionDisplay;
   /** `sm` (the default) or `default`; a frameless cell starts its content where the cards of that size start theirs. */
   cardSize?: CardSize;
+  /**
+   * `own_row` (the default): in a header narrower than 18 rem the host's actions take a full-width row under the title.
+   * `title_row`: they stay beside the title at every width.
+   */
+  narrowActions?: NarrowActions;
   /**
    * The element the cell header's tooltips and popovers mount in: the root passes its own container, or the host's
    * `overlayContainer`. Without it they mount in the larger view's container, and without both in the document body,
@@ -589,7 +595,7 @@ export function CellFrame({
             </CardDescription>
           ) : null}
           {withBadge || hostActions || larger ? (
-            <CardAction className={hostActions ? `${styles.actions} ${styles.withHostActions}` : withBadge ? styles.actions : undefined}>
+            <CardAction className={hostActions && narrowActions === 'own_row' ? `${styles.actions} ${styles.withHostActions}` : withBadge || hostActions ? styles.actions : undefined}>
               {withBadge ? <CutText badge text={withBadge} name={popoverName} container={inHeader} /> : null}
               {/* The larger view keeps one tree position with or without the host's actions, so an open one does not close when the list empties or fills. */}
               {hostActions || larger ? (

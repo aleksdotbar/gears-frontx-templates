@@ -110,6 +110,17 @@ describe('bundle schemas (GTS 0.17 through gts-plugin 0.6)', () => {
     expect(cellFailuresOf(result.paths)).toEqual([]);
   });
 
+  it.each([['own_row'], ['title_row']])('accepts a layout with narrow_actions %s', (value) => {
+    expect(validate(dashboard({ narrow_actions: value, cells: [cell(ID)] }))).toEqual({ valid: true, paths: [] });
+  });
+
+  it('rejects a narrow_actions outside its values at the layout, with no cell failure', () => {
+    const result = validate(dashboard({ narrow_actions: 'below', cells: [cell(ID)] }));
+    expect(result.valid).toBe(false);
+    expect(result.paths).toContain('/layout/narrow_actions');
+    expect(cellFailuresOf(result.paths)).toEqual([]);
+  });
+
   it('rejects a description_display outside its values at the layout, with no cell failure', () => {
     const result = validate(dashboard({ description_display: 'chip', cells: [cell(ID)] }));
     expect(result.valid).toBe(false);

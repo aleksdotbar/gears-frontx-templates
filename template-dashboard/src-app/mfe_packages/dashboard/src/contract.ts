@@ -84,6 +84,9 @@ export type TitleOverflow = 'wrap' | 'truncate';
  */
 export type CardSize = 'sm' | 'default';
 
+/** Where the host's actions of a cell stand in a header narrower than 18 rem: a row of their own under the title, or on the title's row. */
+export type NarrowActions = 'own_row' | 'title_row';
+
 export interface DashboardLayout {
   /** In reading and keyboard order. */
   cells: DashboardCell[];
@@ -93,6 +96,8 @@ export interface DashboardLayout {
   description_display?: DescriptionDisplay;
   /** The kit Card size of every framed cell: `sm` titles at body size, `default` at the card title size. `sm` when absent. */
   card_size?: CardSize;
+  /** Where the host's actions of every framed cell stand in a header narrower than 18 rem. `own_row` when absent. */
+  narrow_actions?: NarrowActions;
 }
 
 export interface Dashboard {
