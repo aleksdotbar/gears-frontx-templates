@@ -30,8 +30,10 @@
 }
 
 /* The description under the title (description_display line) stays on one line; the full text is in its title
-   attribute. A subtitle uses the same line, cut by the text inside it. */
+   attribute. A subtitle uses the same line, cut by the text inside it. Both keep the title's column: in a narrow
+   header the actions leave the column beside the title, and the grid would place the line there. */
 .descriptionLine {
+  grid-column: 1;
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -78,9 +80,9 @@
 }
 
 /* In a header narrower than 18 rem (a small cell on a phone) the column beside a half-width title holds one button, so
-   the group of actions takes a full-width row of its own under the title (and under a description line), at the inline
-   end, and the body keeps the rest of the cell. The tripled class outranks the kit's action rule (a column and a row
-   span of its own) whatever order the stylesheets load in. */
+   the group of actions takes a full-width row of its own under the title (and under a subtitle and a description
+   line), at the inline end, and the body keeps the rest of the cell. The tripled class outranks the kit's action rule
+   (a column and a row span of its own) whatever order the stylesheets load in. */
 @container (max-width: 18rem) {
   .withHostActions.withHostActions.withHostActions {
     grid-column: 1 / -1;
