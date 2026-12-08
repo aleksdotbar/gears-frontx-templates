@@ -740,6 +740,34 @@ describe('CellFrame', () => {
       expect(overlays.contains(tip)).toBe(true);
     });
 
+    it.each([
+      ['the action the opened view focuses', 0],
+      ['an icon action the viewer tabs to', 1],
+    ])('closes the larger view opened by keyboard with one Escape while the tooltip of %s is open, and returns focus to its button', async (_case, tabs) => {
+      const user = userEvent.setup();
+      const overlays = document.body.appendChild(document.createElement('div'));
+      onTestFinishedRemove(overlays);
+      const actions: CellAction[] = [
+        { id: 'details', label: 'Details', onSelect: () => undefined },
+        { id: 'rows', label: 'Show the rows', icon, onSelect: () => undefined },
+      ];
+      render(<CellFrame title="Orders" state="shown" largerView={{ title: 'Orders by day', state: 'shown', container: overlays, actions }} />);
+      const open = screen.getByRole('button', { name: 'Open Orders larger' });
+      await user.tab();
+      expect(document.activeElement).toBe(open);
+      await user.keyboard('{Enter}');
+      const dialog = await screen.findByRole('dialog', { name: 'Orders by day' });
+      await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Details' })));
+      for (let tab = 0; tab < tabs; tab += 1) await user.tab();
+      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: actions[tabs].label }));
+      // The tooltips open beside the dialog in the larger view's container.
+      const tooltips = () => [...overlays.children].filter((child) => !child.contains(dialog)).map((child) => child.textContent).join('');
+      await waitFor(() => expect(tooltips()).toBe(actions[tabs].label), { timeout: 2000 });
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(open);
+    });
+
     it('opens the header\'s tooltips in the larger view\'s container without container, the larger-view button\'s in container without the larger view\'s, and the open larger view\'s where its dialog mounts', async () => {
       const user = userEvent.setup();
       const larger = document.body.appendChild(document.createElement('div'));

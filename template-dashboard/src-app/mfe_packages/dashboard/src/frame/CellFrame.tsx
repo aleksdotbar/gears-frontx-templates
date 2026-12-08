@@ -295,11 +295,16 @@ export const isNoIcon = (icon: unknown): boolean => icon === undefined || icon =
  * A control whose name shows as a kit tooltip on hover and on keyboard focus, opened in `container`: an icon-only
  * control named by `name` (set on the control itself), or a text control whose label may be cut, so a sighted viewer
  * gets the whole name a screen reader reads. The tooltip is not tied to the control as its description, so a screen
- * reader hears the name once.
+ * reader hears the name once. Escape closes the tooltip and still reaches the larger view or the page behind it: the
+ * kit's tooltip keeps the key to itself, so a tooltip opened by the focus a dialog moves would take one more Escape.
  */
 function Named({ name, container, children }: { name: string; container?: HTMLElement | ShadowRoot | null; children: ReactElement }) {
   return (
-    <Tooltip>
+    <Tooltip
+      onOpenChange={(open, details) => {
+        if (!open && details.reason === 'escape-key') details.allowPropagation();
+      }}
+    >
       <TooltipTrigger render={children} />
       <TooltipContent container={container ?? undefined}>{name}</TooltipContent>
     </Tooltip>
