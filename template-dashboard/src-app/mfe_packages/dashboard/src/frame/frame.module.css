@@ -55,7 +55,7 @@
 }
 
 /* With badge_width whole the title keeps 6 rem, or half of a header narrower than 12 rem, and the group of actions
-   takes the rest up to its own width: the badge stays whole and the title wraps beside it. Only where the group does
+   takes the rest up to its own width: the badge stays whole and the title wraps or is cut. Only where the group does
    not fit beside that floor does the badge narrow, as above, so the badge and the buttons stay inside the card. A
    title word wider than its column breaks rather than running under the badge. The fourth class outranks the rule
    above. */

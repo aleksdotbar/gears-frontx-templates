@@ -89,7 +89,8 @@ export type NarrowActions = 'own_row' | 'title_row';
 
 /**
  * How a description badge shares its header with a title: it narrows first so the title keeps half of the header, or it
- * keeps its whole text while the title wraps beside it.
+ * keeps its whole text beside a narrower title, which wraps, or under `title_overflow` `truncate` is cut shorter, with a
+ * subtitle cut shorter too.
  */
 export type BadgeWidth = 'shrink' | 'whole';
 

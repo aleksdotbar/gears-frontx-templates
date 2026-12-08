@@ -62,7 +62,7 @@
         "badge_width": {
           "enum": ["shrink", "whole"],
           "default": "shrink",
-          "description": "How the description badge of every framed cell with a title shares its header with the title. shrink narrows the badge first, its text cut and opening whole in its popover, so the title keeps at least half of the header; whole keeps the badge's whole text, up to its 10 rem, and the title wraps beside it, keeping at least 6 rem or half of a header narrower than 12 rem. Where the badge and the buttons do not fit beside that, the badge narrows as with shrink, so they stay inside the card. The larger view keeps the description under its title either way. Without it, shrink."
+          "description": "How the description badge of every framed cell with a title shares its header with the title. shrink narrows the badge first, its text cut and opening whole in its popover, so the title keeps at least half of the header; whole keeps the badge's whole text, up to its 10 rem, beside a title that keeps at least 6 rem or half of a header narrower than 12 rem: the title wraps, or with the widget's title_overflow truncate is cut shorter, and a subtitle is cut shorter too. Where the badge and the buttons do not fit beside that, the badge narrows as with shrink, so they stay inside the card. The larger view keeps the description under its title either way. Without it, shrink."
         }
       },
       "unevaluatedProperties": false

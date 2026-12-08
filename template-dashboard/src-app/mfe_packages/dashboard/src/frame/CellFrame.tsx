@@ -484,7 +484,8 @@ export function CellFrame({
   narrowActions?: NarrowActions;
   /**
    * `shrink` (the default): beside a title the description badge narrows first, so the title keeps half of the header.
-   * `whole`: the badge keeps its whole text and the title wraps, while the title keeps 6 rem, or half of a narrower header.
+   * `whole`: the badge keeps its whole text while the title keeps 6 rem, or half of a narrower header: the title
+   * wraps, or under `titleOverflow` `truncate` is cut shorter, and a subtitle is cut shorter too.
    */
   badgeWidth?: BadgeWidth;
   /**
