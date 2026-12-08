@@ -294,13 +294,13 @@ describe('GridWidget', () => {
     expect(header!.style.width, 'no preferred width in content mode').toBe(width);
   });
 
-  it('hands the row number column a least width in content mode, and a width otherwise', async () => {
+  it('hands the row number column the width of three digits in content mode as in the default mode', async () => {
     for (const column_widths of ['content', undefined] as const) {
       const { container, unmount } = render(<GridWidget payload={{ render: { columns: [{ key: 'name', title: 'Name' }], row_numbers: true, ...(column_widths ? { column_widths } : {}) }, data: { rows: [['Gamma']] } }} />);
       await screen.findByText('Gamma');
       const header = [...container.querySelectorAll('th')].find((cell) => cell.textContent === '#');
       expect(header!.style.minInlineSize, `column_widths ${String(column_widths)}`).toBe('56px');
-      expect(header!.style.width, `column_widths ${String(column_widths)}`).toBe(column_widths ? '' : '56px');
+      expect(header!.style.width, `column_widths ${String(column_widths)}`).toBe('56px');
       unmount();
     }
   });

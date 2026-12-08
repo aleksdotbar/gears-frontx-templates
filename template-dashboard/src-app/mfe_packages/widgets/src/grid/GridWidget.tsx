@@ -296,8 +296,8 @@ export function GridWidget({
     const rowNumbers: DataGridTableColumn<RowItem> = {
       id: ROW_NUMBER_ID,
       label: '#',
-      width: fitContent ? undefined : ROW_NUMBER_WIDTH,
-      minWidth: fitContent ? ROW_NUMBER_WIDTH : undefined,
+      // A width in content mode too: as a least width alone it would take a share of the spare width.
+      width: ROW_NUMBER_WIDTH,
       sticky: pinned > 0,
       cellOverflow: 'nowrap',
       getClassName: (item) => classOf(item, 'end'),
