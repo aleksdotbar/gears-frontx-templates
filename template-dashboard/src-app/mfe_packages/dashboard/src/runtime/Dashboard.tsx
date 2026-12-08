@@ -629,7 +629,7 @@ function Cell({
   shownVersion: number;
   cell: DashboardCell;
   /** The dashboard layout's frame choices, the same for every cell. */
-  layout: Pick<DashboardLayout, 'description_display' | 'card_size' | 'narrow_actions'>;
+  layout: Pick<DashboardLayout, 'description_display' | 'card_size' | 'narrow_actions' | 'badge_width'>;
   index: number;
   failed: ReadonlyMap<string, string>;
   shared: SharedRequests;
@@ -667,6 +667,7 @@ function Cell({
       descriptionDisplay={layout.description_display}
       cardSize={layout.card_size}
       narrowActions={layout.narrow_actions}
+      badgeWidth={layout.badge_width}
       container={container}
       state={frameStateOf(state)}
       failure={failureKind}

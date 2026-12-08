@@ -87,6 +87,12 @@ export type CardSize = 'sm' | 'default';
 /** Where the host's actions of a cell stand in a header narrower than 18 rem: a row of their own under the title, or on the title's row. */
 export type NarrowActions = 'own_row' | 'title_row';
 
+/**
+ * How a description badge shares its header with a title: it narrows first so the title keeps half of the header, or it
+ * keeps its whole text while the title wraps beside it.
+ */
+export type BadgeWidth = 'shrink' | 'whole';
+
 export interface DashboardLayout {
   /** In reading and keyboard order. */
   cells: DashboardCell[];
@@ -98,6 +104,8 @@ export interface DashboardLayout {
   card_size?: CardSize;
   /** Where the host's actions of every framed cell stand in a header narrower than 18 rem. `own_row` when absent. */
   narrow_actions?: NarrowActions;
+  /** How the description badge of every framed cell shares its header with the title. `shrink` when absent. */
+  badge_width?: BadgeWidth;
 }
 
 export interface Dashboard {

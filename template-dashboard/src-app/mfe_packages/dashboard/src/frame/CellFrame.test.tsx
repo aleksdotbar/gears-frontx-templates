@@ -191,6 +191,18 @@ describe('CellFrame', () => {
       expect(header.classList.contains(other)).toBe(false);
     });
 
+    // jsdom lays nothing out; the columns that keep the badge whole come from the class, measured in a browser.
+    it.each([
+      ['badgeWidth whole keeps the badge whole beside the title of a titled cell', 'whole', 'Orders', true],
+      ['badgeWidth shrink keeps half the header for the title', 'shrink', 'Orders', false],
+      ['no badgeWidth keeps half the header for the title', undefined, 'Orders', false],
+      ['a cell without a title already gives the badge the whole header', 'whole', undefined, false],
+    ] as const)('lays the badge header out by badgeWidth: %s', (_name, badgeWidth, title, whole) => {
+      render(<CellFrame title={title} description="All time" descriptionDisplay="badge" badgeWidth={badgeWidth} narrowActions="title_row" state="shown" actions={[{ id: 'rows', label: 'Rows', icon: 'R', onSelect: () => undefined }]} largerView={{ title: 'Orders by day', state: 'shown' }} />);
+      const header = screen.getByText('All time').closest('[class~="actions"]')!.parentElement!;
+      expect(header.classList.contains('wholeBadge')).toBe(whole);
+    });
+
     it('keeps a text that fits a plain badge, with no button and no tab stop', () => {
       cutWidths(false);
       render(<CellFrame title="Orders" description="All time" descriptionDisplay="badge" state="shown" />);

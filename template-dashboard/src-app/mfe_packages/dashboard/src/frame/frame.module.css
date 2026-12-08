@@ -54,6 +54,16 @@
   grid-template-columns: minmax(50%, 1fr) minmax(0, max-content);
 }
 
+/* With badge_width whole the title keeps 6 rem, or half of a header narrower than 12 rem, and the group of actions
+   takes the rest up to its own width: the badge stays whole and the title wraps beside it. Only where the group does
+   not fit beside that floor does the badge narrow, as above, so the badge and the buttons stay inside the card. A
+   title word wider than its column breaks rather than running under the badge. The fourth class outranks the rule
+   above. */
+.badgeHeader.badgeHeader.badgeHeader.wholeBadge {
+  grid-template-columns: minmax(min(50%, 6rem), 1fr) minmax(0, max-content);
+  overflow-wrap: break-word;
+}
+
 /* A badge or the host's actions in a cell without a title: the empty first column keeps no share of the header, so
    the badge's group takes the header's width up to its own and narrows only when the header is narrower, with the
    larger-view button inside the card. Set here rather than left to the kit header's own columns, so this cell does not depend on them. Tripled

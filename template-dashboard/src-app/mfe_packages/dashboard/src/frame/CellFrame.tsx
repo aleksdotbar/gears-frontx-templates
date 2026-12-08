@@ -25,7 +25,7 @@ import {
   TooltipTrigger,
 } from '@gears-frontx/ui-kit';
 
-import type { CardSize, CellFailureKind, DescriptionDisplay, NarrowActions, TitleOverflow } from '../contract';
+import type { BadgeWidth, CardSize, CellFailureKind, DescriptionDisplay, NarrowActions, TitleOverflow } from '../contract';
 import { escapeControls, firstLineOf } from '../runtime/register';
 import styles from './frame.module.css';
 
@@ -453,6 +453,7 @@ export function CellFrame({
   descriptionDisplay = 'line',
   cardSize = 'sm',
   narrowActions = 'own_row',
+  badgeWidth = 'shrink',
   container,
   state,
   failure,
@@ -486,6 +487,11 @@ export function CellFrame({
    * `title_row`: they stay beside the title at every width.
    */
   narrowActions?: NarrowActions;
+  /**
+   * `shrink` (the default): beside a title the description badge narrows first, so the title keeps half of the header.
+   * `whole`: the badge keeps its whole text and the title wraps, while the title keeps 6 rem, or half of a narrower header.
+   */
+  badgeWidth?: BadgeWidth;
   /**
    * The element the cell header's tooltips and popovers mount in: the root passes its own container, or the host's
    * `overlayContainer`. Without it they mount in the larger view's container, and without both in the document body,
@@ -536,6 +542,7 @@ export function CellFrame({
   const hostActions = actions?.length ? actions : undefined;
   let headerClass: string | undefined;
   if (withBadge || hostActions) headerClass = title ? styles.badgeHeader : styles.badgeHeaderUntitled;
+  if (withBadge && title && badgeWidth === 'whole') headerClass = `${headerClass} ${styles.wholeBadge}`;
   if (hostActions) headerClass = `${headerClass} ${styles.hostActionsHeader}`;
   // One rule for every tooltip and popover of the frame: the cell header's open in `container`, or in the larger view's
   // container without it; the larger-view button's opens in the larger view's container, or in `container` without it;

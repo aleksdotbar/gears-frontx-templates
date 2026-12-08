@@ -341,6 +341,15 @@ describe('Dashboard on the real registry', () => {
       expect(/sizeSm/.test(title.closest('[data-cell-frame="card"]')!.className)).toBe(small);
     });
 
+    it.each([
+      ['without badge_width', {}, false],
+      ['with badge_width whole', { badge_width: 'whole' }, true],
+    ])('lays out the description badge of every framed cell as the layout asks %s', async (_name, extra, whole) => {
+      showDescribed({ description_display: 'badge', ...extra });
+      const badge = await screen.findByText(DESCRIPTION, {}, { timeout: 5000 });
+      expect(badge.closest('[data-cell-frame="card"]')!.querySelector('.wholeBadge') !== null).toBe(whole);
+    });
+
     it('fails the dashboard for a card_size outside its values', async () => {
       const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       showDescribed({ card_size: 'large' });

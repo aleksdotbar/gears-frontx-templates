@@ -121,6 +121,17 @@ describe('bundle schemas (GTS 0.17 through gts-plugin 0.6)', () => {
     expect(cellFailuresOf(result.paths)).toEqual([]);
   });
 
+  it.each([['shrink'], ['whole']])('accepts a layout with badge_width %s', (value) => {
+    expect(validate(dashboard({ badge_width: value, cells: [cell(ID)] }))).toEqual({ valid: true, paths: [] });
+  });
+
+  it('rejects a badge_width outside its values at the layout, with no cell failure', () => {
+    const result = validate(dashboard({ badge_width: 'full', cells: [cell(ID)] }));
+    expect(result.valid).toBe(false);
+    expect(result.paths).toContain('/layout/badge_width');
+    expect(cellFailuresOf(result.paths)).toEqual([]);
+  });
+
   it('rejects a description_display outside its values at the layout, with no cell failure', () => {
     const result = validate(dashboard({ description_display: 'chip', cells: [cell(ID)] }));
     expect(result.valid).toBe(false);

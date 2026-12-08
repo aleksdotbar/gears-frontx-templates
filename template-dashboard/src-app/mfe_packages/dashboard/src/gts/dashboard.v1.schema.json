@@ -58,6 +58,11 @@
           "enum": ["own_row", "title_row"],
           "default": "own_row",
           "description": "Where the host's actions of every framed cell stand, with its description badge and larger-view button, in a header narrower than 18 rem. own_row puts them in a full-width row of their own under the title, the subtitle and the description line; title_row keeps them beside the title at every width, where they wrap onto more rows of their column. The larger view keeps its actions under its title either way. Without it, own_row."
+        },
+        "badge_width": {
+          "enum": ["shrink", "whole"],
+          "default": "shrink",
+          "description": "How the description badge of every framed cell with a title shares its header with the title. shrink narrows the badge first, its text cut and opening whole in its popover, so the title keeps at least half of the header; whole keeps the badge's whole text, up to its 10 rem, and the title wraps beside it, keeping at least 6 rem or half of a header narrower than 12 rem. Where the badge and the buttons do not fit beside that, the badge narrows as with shrink, so they stay inside the card. The larger view keeps the description under its title either way. Without it, shrink."
         }
       },
       "unevaluatedProperties": false
