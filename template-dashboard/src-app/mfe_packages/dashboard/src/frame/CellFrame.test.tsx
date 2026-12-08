@@ -752,11 +752,9 @@ describe('CellFrame', () => {
       expect(overlays.contains(tip)).toBe(true);
     });
 
-    it.each([
-      ['the action the opened view focuses', 0],
-      ['an icon action the viewer tabs to', 1],
-    ])('closes the larger view opened by keyboard with one Escape while the tooltip of %s is open, and returns focus to its button', async (_case, tabs) => {
-      const user = userEvent.setup();
+    // A larger view with a text action and an icon action. Their tooltips open beside the dialog, in the larger view's
+    // container.
+    const renderLargerWithActions = () => {
       const overlays = document.body.appendChild(document.createElement('div'));
       onTestFinishedRemove(overlays);
       const actions: CellAction[] = [
@@ -764,17 +762,46 @@ describe('CellFrame', () => {
         { id: 'rows', label: 'Show the rows', icon, onSelect: () => undefined },
       ];
       render(<CellFrame title="Orders" state="shown" largerView={{ title: 'Orders by day', state: 'shown', container: overlays, actions }} />);
-      const open = screen.getByRole('button', { name: 'Open Orders larger' });
-      await user.tab();
+      const tooltips = () => [...overlays.children].filter((child) => !child.contains(screen.queryByRole('dialog'))).map((child) => child.textContent).join('');
+      return { open: screen.getByRole('button', { name: 'Open Orders larger' }), tooltips };
+    };
+
+    it.each([['keyboard'], ['mouse']])('focuses the larger view opened by %s on its dialog, named by its title, with no tooltip open, and one Escape closes it and returns focus to its button', async (method) => {
+      const user = userEvent.setup();
+      const { open, tooltips } = renderLargerWithActions();
+      if (method === 'keyboard') {
+        await user.tab();
+        expect(document.activeElement).toBe(open);
+        await user.keyboard('{Enter}');
+      } else {
+        await user.click(open);
+      }
+      const dialog = await screen.findByRole('dialog', { name: 'Orders by day' });
+      await waitFor(() => expect(document.activeElement).toBe(dialog));
+      await waitFor(() => expect(tooltips()).toBe(''));
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).toBeNull();
       expect(document.activeElement).toBe(open);
+    });
+
+    it.each([
+      ['a text action', 'Details', 1],
+      ['an icon action', 'Show the rows', 2],
+    ])('shows the tooltip of %s the viewer tabs to in the larger view, and the first Escape closes the tooltip only, the second the larger view', async (_case, name, tabs) => {
+      const user = userEvent.setup();
+      const { open, tooltips } = renderLargerWithActions();
+      await user.tab();
       await user.keyboard('{Enter}');
       const dialog = await screen.findByRole('dialog', { name: 'Orders by day' });
-      await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Details' })));
+      await waitFor(() => expect(document.activeElement).toBe(dialog));
       for (let tab = 0; tab < tabs; tab += 1) await user.tab();
-      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: actions[tabs].label }));
-      // The tooltips open beside the dialog in the larger view's container.
-      const tooltips = () => [...overlays.children].filter((child) => !child.contains(dialog)).map((child) => child.textContent).join('');
-      await waitFor(() => expect(tooltips()).toBe(actions[tabs].label), { timeout: 2000 });
+      const action = within(dialog).getByRole('button', { name });
+      expect(document.activeElement).toBe(action);
+      await waitFor(() => expect(tooltips()).toBe(name), { timeout: 2000 });
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog', { name: 'Orders by day' })).toBe(dialog);
+      expect(document.activeElement).toBe(action);
+      await waitFor(() => expect(tooltips()).toBe(''));
       await user.keyboard('{Escape}');
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(document.activeElement).toBe(open);

@@ -1,4 +1,4 @@
-import { Component, isValidElement, useId, useLayoutEffect, useReducer, useRef, useState, type ReactElement, type ReactNode, type Ref, type RefObject } from 'react';
+import { Component, isValidElement, useCallback, useId, useLayoutEffect, useReducer, useRef, useState, type ReactElement, type ReactNode, type Ref, type RefObject } from 'react';
 import { ExpandIcon } from 'lucide-react';
 import {
   Badge,
@@ -295,16 +295,11 @@ export const isNoIcon = (icon: unknown): boolean => icon === undefined || icon =
  * A control whose name shows as a kit tooltip on hover and on keyboard focus, opened in `container`: an icon-only
  * control named by `name` (set on the control itself), or a text control whose label may be cut, so a sighted viewer
  * gets the whole name a screen reader reads. The tooltip is not tied to the control as its description, so a screen
- * reader hears the name once. Escape closes the tooltip and still reaches the larger view or the page behind it: the
- * kit's tooltip keeps the key to itself, so a tooltip opened by the focus a dialog moves would take one more Escape.
+ * reader hears the name once.
  */
 function Named({ name, container, children }: { name: string; container?: HTMLElement | ShadowRoot | null; children: ReactElement }) {
   return (
-    <Tooltip
-      onOpenChange={(open, details) => {
-        if (!open && details.reason === 'escape-key') details.allowPropagation();
-      }}
-    >
+    <Tooltip>
       <TooltipTrigger render={children} />
       <TooltipContent container={container ?? undefined}>{name}</TooltipContent>
     </Tooltip>
@@ -521,6 +516,11 @@ export function CellFrame({
   // and the state update its ref callback asks for is the one that puts the listeners on it.
   useUnmountedFocus(focus.wrapper);
   const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const overlayRef = useCallback((element: HTMLDivElement | null) => {
+    popup.current = element;
+    setOverlay(element);
+  }, []);
   // The kit's own close control is the last button of the overlay: the host's actions sit in the dialog header before
   // it, and an icon one labelled by the close text carries the first aria-label of that text, so the last match is
   // the kit's own and never a host action.
@@ -557,7 +557,8 @@ export function CellFrame({
       <Named name={openName} container={forLargerButton}>
         <DialogTrigger render={<Button variant="ghost" size="sm" aria-label={openName} icon={<ExpandIcon />} />} />
       </Named>
-      <DialogContent ref={setOverlay} size="lg" container={largerView.container ?? undefined} closeLabel={texts.close} className={styles.overlay} aria-modal="true">
+      {/* Focus on the dialog itself, not its first action: the action's name tooltip would open on that focus and take the first Escape. */}
+      <DialogContent ref={overlayRef} initialFocus={popup} size="lg" container={largerView.container ?? undefined} closeLabel={texts.close} className={styles.overlay} aria-modal="true">
         <DialogHeader>
           <DialogTitle>{largerView.title}</DialogTitle>
           {largerView.subtitle || largerView.description ? (
