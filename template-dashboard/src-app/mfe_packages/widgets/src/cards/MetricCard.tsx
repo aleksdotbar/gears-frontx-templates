@@ -304,6 +304,9 @@ export function MetricCard({
           <AreaChart data={steps} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
             {labels ? (
               <ChartTooltip
+                // A sparkline is shorter than its tooltip, so the tooltip opens above the pointer, into the card.
+                allowEscapeViewBox={{ y: true }}
+                reverseDirection={{ y: true }}
                 content={(props) => (
                   <PlotTooltipContent
                     {...props}
